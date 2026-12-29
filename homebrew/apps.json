@@ -1,0 +1,27 @@
+{
+  "packages": [
+    {
+      "id": "skyx.cloud.ezq",
+      "title": "SkyX",
+      "shortDescription": "Open-source native cloud gaming and Remote Play for webOS. No Chromium.",
+      "fullDescriptionUrl": "full_description.html",
+      "iconUri": "https://raw.githubusercontent.com/EZQ-ER/SkyX/main/native-app/webos/app/icon_large.png",
+      "manifest": {
+        "id": "skyx.cloud.ezq",
+        "version": "1.3.0",
+        "type": "native",
+        "title": "SkyX",
+        "appDescription": "Open-source native cloud gaming and Remote Play for webOS. No Chromium.",
+        "iconUri": "https://raw.githubusercontent.com/EZQ-ER/SkyX/main/native-app/webos/app/icon_large.png",
+        "sourceUrl": "https://github.com/EZQ-ER/SkyX",
+        "ipkUrl": "https://github.com/EZQ-ER/SkyX/releases/download/v1.3.0/skyx.cloud.ezq_1.3.0_arm.ipk",
+        "ipkHash": {
+          "sha256": "2de078de4d4802828e493224bc280dfdef146e9bc0c888278f85a7d620f8c55e"
+        },
+        "ipkSize": 4820534,
+        "installedSize": 11026494,
+        "rootRequired": false
+      }
+    }
+  ]
+}

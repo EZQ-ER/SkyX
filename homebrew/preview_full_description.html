@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkyX Preview</title>
+</head>
+<body>
+  <p><img src="https://raw.githubusercontent.com/EZQ-ER/SkyX/main/native-app/tools/preview/icon_large.png" alt="SkyX Preview" width="65" height="65"></p>
+  <h1>SkyX Preview</h1>
+  <p><strong>Automated test channel.</strong> Preview builds come from the latest app changes on the main branch and install side by side with the stable SkyX app under the separate app id <code>skyx.cloud.ezq.preview</code>, with separate tokens and settings. They carry the PREVIEW ribbon and watermark, may be less stable than releases, and never require a new release version.</p>
+  <h2>What is new in 1.3.0</h2>
+  <h3>Added</h3>
+  <ul>
+    <li>Settings -&gt; Streaming <code>Bypass region lock</code> option (<code>Off</code>, <code>Brazil</code>, <code>Japan</code>, <code>Korea</code>, <code>Poland</code>, <code>United States</code>) that sends a fixed country IP in <code>X-Forwarded-For</code> only on Xbox Cloud Gaming offering login requests, so accounts in unsupported regions can unlock cloud gaming without a VPN. Default is Off and it does not affect Remote Play, sign-in, profile, catalog, artwork, or update requests. Use at your own risk, like a VPN.</li>
+  </ul>
+  <h2>About SkyX</h2>
+  <p>SkyX is an open-source, non-commercial native cloud gaming and Remote Play client for LG webOS TVs, written in C++17 with no Chromium or browser runtime. It uses hardware video and audio, raw gamepad input, configurable bitrate caps and a floating picture-in-picture window.</p>
+  <p>The app supports Xbox Cloud Gaming and Remote Play on webOS 3.5 ARMv7 through webOS 11.x. Its TV-first shell includes Home, Library search and multi-select filters, Consoles, Guide, Profile, Settings, controller support for up to four pads and localization in ten languages.</p>
+  <ul>
+    <li>Native C++17 client with NDL/SS4S hardware decoding and Opus audio</li>
+    <li>Open source under the MIT licence with a self-hostable Homebrew manifest</li>
+    <li>0% telemetry, no first-party backend and no external account service</li>
+  </ul>
+  <p>SkyX is an independent hobby and community project. It is not affiliated with, endorsed by or sponsored by Microsoft, Xbox, LG, webOS, Samsung or Tizen. All trademarks belong to their respective owners.</p>
+</body>
+</html>
