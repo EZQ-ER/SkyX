@@ -1,0 +1,16 @@
+{
+    "id": "skyx.cloud.ezq",
+    "version": "1.3.0",
+    "vendor": "EZQ-ER",
+    "type": "native",
+    "main": "bin/xcloud-native",
+    "title": "SkyX",
+    "icon": "icon.png",
+    "largeIcon": "icon_large.png",
+    "iconColor": "#000000",
+    "appDescription": "Open-source native cloud gaming and Remote Play for webOS. No Chromium.",
+    "supportTouchMode": "none",
+    "noSplashOnLaunch": true,
+    "spinnerOnLaunch": false,
+    "bgColor": "#000000"
+}
