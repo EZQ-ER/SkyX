@@ -1,0 +1,556 @@
+// Tizen 5.5+ TV platform bridge: webapis/productinfo version, remote key registration and
+// special Tizen key forwarding. Debug diagnostics are installed only by the native host.
+(function () {
+    'use strict';
+
+    window.Module = window.Module || {};
+    var initialCanvas = (typeof document !== 'undefined' && document.getElementById)
+        ? document.getElementById('canvas')
+        : null;
+    if (initialCanvas && !window.Module.canvas) {
+        window.Module.canvas = initialCanvas;
+    }
+
+    var search = (typeof location !== 'undefined' && location.search) ? location.search : '';
+    var explicitDebug = /(?:^|[?&])xc_debug=1(?:&|$)/.test(search);
+    try {
+        Object.defineProperty(window, '__xcDebugRequested', {
+            value: explicitDebug,
+            writable: false,
+            configurable: false
+        });
+    } catch (e) {
+        window.__xcDebugRequested = explicitDebug;
+    }
+    window.xcLinkHint = (typeof window.XC_LINK_HINT === 'number') ? window.XC_LINK_HINT : 0;
+
+    window.xcOpenUrl = function (url) {
+        if (typeof url !== 'string' || url.indexOf('https://') !== 0 || url.length <= 8) return false;
+        try {
+            if (window.tizen && window.tizen.application &&
+                typeof window.tizen.application.launchAppControl === 'function' &&
+                typeof window.tizen.ApplicationControl === 'function') {
+                var appControl = new window.tizen.ApplicationControl(
+                    'http://tizen.org/appcontrol/operation/view', url);
+                window.tizen.application.launchAppControl(appControl, null,
+                    function () {}, function () {});
+                return true;
+            }
+        } catch (launchError) {
+        }
+        if (typeof window.open !== 'function') return false;
+        try {
+            var opened = window.open(url, '_blank');
+            return !!opened;
+        } catch (e) {
+            return false;
+        }
+    };
+
+    window.xcSetVideoRect = function (x, y, w, h) {
+        var video = document.getElementById('xc-video');
+        if (!video) return;
+        video.style.left = (x * 100 / 1920) + '%';
+        video.style.top = (y * 100 / 1080) + '%';
+        video.style.width = (w * 100 / 1920) + '%';
+        video.style.height = (h * 100 / 1080) + '%';
+        video.style.objectFit = 'fill';
+    };
+
+    window.xcSetGamepadExclusive = function (enabled) {
+        window.__xcGamepadExclusive = !!enabled;
+        try {
+            document.body.classList.toggle('gamepad-exclusive', !!enabled);
+        } catch (e) {
+        }
+    };
+
+    var keysRegistered = false;
+    // Optional Tizen TV keys only: mandatory navigation/Return/Exit keys are always delivered
+    // and reject registerKeyBatch on TV firmware.
+    var tizenOptionalKeys = [
+        'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
+        'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'Info'
+    ];
+
+    window.xcRegisterTizenKeys = function () {
+        if (keysRegistered) return;
+        keysRegistered = true;
+        try {
+            if (!(window.tizen && window.tizen.tvinputdevice)) return;
+            var device = window.tizen.tvinputdevice;
+            if (typeof device.registerKeyBatch === 'function') {
+                try {
+                    device.registerKeyBatch(tizenOptionalKeys);
+                    return;
+                } catch (batchError) {
+                    // Fall back to per-key registration if the batch call is rejected.
+                }
+            }
+            if (typeof device.registerKey === 'function') {
+                for (var i = 0; i < tizenOptionalKeys.length; i++) {
+                    try {
+                        device.registerKey(tizenOptionalKeys[i]);
+                    } catch (keyError) {
+                    }
+                }
+            }
+        } catch (e) {
+        }
+    };
+
+    function looksLikeVersion(value) {
+        return /(?:^|[^0-9])(\d+)\.(\d+)/.test(String(value || ''));
+    }
+
+    window.xcGetTizenVersion = function () {
+        try {
+            if (window.XC_TIZEN_VERSION && looksLikeVersion(window.XC_TIZEN_VERSION)) {
+                return String(window.XC_TIZEN_VERSION);
+            }
+            if (window.webapis && webapis.productinfo && typeof webapis.productinfo.getVersion === 'function') {
+                var product = webapis.productinfo.getVersion();
+                if (looksLikeVersion(product)) return String(product);
+            }
+            if (window.tizen && tizen.systeminfo && typeof tizen.systeminfo.getCapability === 'function') {
+                var capability = tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version');
+                if (looksLikeVersion(capability)) return String(capability);
+            }
+        } catch (e) {
+        }
+        return '5.5';
+    };
+
+    window.xcExit = function () {
+        try {
+            if (window.tizen && tizen.application && tizen.application.getCurrentApplication) {
+                tizen.application.getCurrentApplication().exit();
+                return;
+            }
+        } catch (e) {
+        }
+        try {
+            window.close();
+        } catch (e) {
+        }
+    };
+
+    var bootChimeCtx = null;
+    var bootChimeSrc = null;
+
+    window.__xcStopBootChime = function () {
+        if (bootChimeSrc) {
+            try { bootChimeSrc.onended = null; } catch (e) {}
+            try { bootChimeSrc.stop(); } catch (e) {}
+            try { bootChimeSrc.disconnect(); } catch (e) {}
+            bootChimeSrc = null;
+        }
+        if (bootChimeCtx) {
+            var ctx = bootChimeCtx;
+            bootChimeCtx = null;
+            try {
+                if (typeof ctx.close === 'function') {
+                    var closeRes = ctx.close();
+                    if (closeRes && typeof closeRes.catch === 'function') {
+                        closeRes.catch(function () {});
+                    }
+                }
+            } catch (e) {}
+        }
+    };
+
+    window.__xcPlayBootChime = function (pcmPtr, frames, sampleRate, samples) {
+        window.__xcStopBootChime();
+        try {
+            var Ctor = window.AudioContext || window.webkitAudioContext;
+            if (!Ctor || !(frames > 0) || !(sampleRate > 0)) return false;
+            var needed = frames * 2;
+            var s16 = samples;
+            if (s16) {
+                if (typeof s16.length !== 'number' || s16.length < needed) return false;
+            } else {
+                var heap = window.HEAP16 || (window.Module && window.Module.HEAP16);
+                if (!heap || !(pcmPtr > 0) || (pcmPtr & 1) !== 0) return false;
+                var start = pcmPtr >> 1;
+                if (start + needed > heap.length) return false;
+                s16 = heap.subarray(start, start + needed);
+            }
+            var ctx = new Ctor();
+            bootChimeCtx = ctx;
+            var buf = ctx.createBuffer(2, frames, sampleRate);
+            var left = buf.getChannelData(0);
+            var right = buf.getChannelData(1);
+            var inv = 1.0 / 32768.0;
+            for (var i = 0; i < frames; i++) {
+                left[i] = s16[i * 2] * inv;
+                right[i] = s16[i * 2 + 1] * inv;
+            }
+            var src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.onended = function () {
+                if (bootChimeSrc === src) window.__xcStopBootChime();
+            };
+            bootChimeSrc = src;
+            if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                var res = ctx.resume();
+                if (res && typeof res.then === 'function') {
+                    res.then(function () {
+                        if (bootChimeSrc === src) {
+                            try { src.start(0); } catch (e) { window.__xcStopBootChime(); }
+                        }
+                    }, function () {
+                        if (bootChimeSrc === src) window.__xcStopBootChime();
+                    });
+                    return true;
+                }
+            }
+            src.start(0);
+            return true;
+        } catch (e) {
+            window.__xcStopBootChime();
+            return false;
+        }
+    };
+
+    var MAX_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024;
+    var activeFetches = Object.create(null);
+
+    function uint8ToBase64(bytes) {
+        if (!bytes || !bytes.byteLength) return '';
+        var view = (bytes instanceof Uint8Array) ? bytes : new Uint8Array(bytes);
+        var chunks = [];
+        var step = 0x8000;
+        for (var i = 0; i < view.length; i += step) {
+            var sub = view.subarray(i, Math.min(i + step, view.length));
+            chunks.push(String.fromCharCode.apply(null, sub));
+        }
+        return btoa(chunks.join(''));
+    }
+
+    function readBoundedBody(resp, maxBytes, controller) {
+        var lenHeader = (resp.headers && typeof resp.headers.get === 'function')
+            ? resp.headers.get('content-length')
+            : null;
+        if (lenHeader) {
+            var declared = parseInt(lenHeader, 10);
+            if (!isNaN(declared) && declared > maxBytes) {
+                if (controller) {
+                    try { controller.abort(); } catch (e) {}
+                }
+                return Promise.reject(new Error('HTTP response body exceeds 16 MiB limit'));
+            }
+        }
+        if (resp.body && typeof resp.body.getReader === 'function') {
+            var reader = resp.body.getReader();
+            var chunks = [];
+            var total = 0;
+            function pump() {
+                return reader.read().then(function (result) {
+                    if (result.done) {
+                        var merged = new Uint8Array(total);
+                        var offset = 0;
+                        for (var i = 0; i < chunks.length; i++) {
+                            merged.set(chunks[i], offset);
+                            offset += chunks[i].byteLength;
+                        }
+                        return merged;
+                    }
+                    var chunk = result.value;
+                    if (chunk && chunk.byteLength > 0) {
+                        total += chunk.byteLength;
+                        if (total > maxBytes) {
+                            try { reader.cancel(); } catch (e) {}
+                            throw new Error('HTTP response body exceeds 16 MiB limit');
+                        }
+                        chunks.push(chunk);
+                    }
+                    return pump();
+                });
+            }
+            return pump();
+        }
+        return resp.arrayBuffer().then(function (buf) {
+            if (buf.byteLength > maxBytes) {
+                throw new Error('HTTP response body exceeds 16 MiB limit');
+            }
+            return new Uint8Array(buf);
+        });
+    }
+
+    window.xcFetchAbort = function (requestId) {
+        var key = String(requestId >>> 0);
+        var entry = activeFetches[key];
+        if (!entry) return;
+        delete activeFetches[key];
+        clearTimeout(entry.timer);
+        if (entry.controller) {
+            try { entry.controller.abort(); } catch (e) {}
+        }
+        if (entry.xhr) {
+            try { entry.xhr.abort(); } catch (e) {}
+        }
+    };
+
+    // Real Samsung TV widgets expose Tizen TV APIs and a Tizen/SMART-TV user agent; the
+    // headless Chromium E2E shim and desktop browsers do not. Direct fetch() is gated on both.
+    function isRealTizenTvRuntime() {
+        if (typeof window === 'undefined' || !window.tizen) return false;
+        return typeof window.xcTizenIsTvUserAgent === 'function' && window.xcTizenIsTvUserAgent() === true;
+    }
+
+    window.xcFetchBridge = function (requestId, method, url, headersJson, bodyBytes, timeoutMs, complete) {
+        var key = String(requestId >>> 0);
+        var done = false;
+        var controller = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = null;
+        var entry = { controller: controller, xhr: null, timer: null, via: '' };
+        activeFetches[key] = entry;
+
+        function finish(status, bytes, errText, viaText) {
+            if (done) return;
+            done = true;
+            if (activeFetches[key] === entry) delete activeFetches[key];
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+                entry.timer = null;
+            }
+            entry.xhr = null;
+            complete(status, bytes, errText, viaText || entry.via || '');
+        }
+
+        // Debug E2E proxy wins when explicitly active. Otherwise only a real Tizen TV
+        // widget may use direct fetch()/XHR after native Worker sockets were unavailable.
+        var proxyUrl = (window.__xcDebugRequested === true && typeof window.__xcHttpProxy === 'string' && window.__xcHttpProxy)
+            ? window.__xcHttpProxy
+            : '';
+        if (!proxyUrl && !isRealTizenTvRuntime()) {
+            finish(0, null, 'debug proxy disabled', 'none');
+            return;
+        }
+
+        var rawHeaders = {};
+        try {
+            if (headersJson) rawHeaders = JSON.parse(headersJson) || {};
+        } catch (e) {
+            finish(0, null, 'invalid headers JSON', proxyUrl ? 'proxy' : 'fetch');
+            return;
+        }
+
+        var upperMethod = String(method || 'GET').toUpperCase();
+        var waitMs = (typeof timeoutMs === 'number' && timeoutMs > 0) ? timeoutMs : 30000;
+        var deadline = Date.now() + waitMs;
+        timer = setTimeout(function () {
+            if (controller) {
+                try { controller.abort(); } catch (e) {}
+            }
+            if (entry.xhr) {
+                try { entry.xhr.abort(); } catch (e) {}
+            }
+            finish(0, null, 'timeout', entry.via || (proxyUrl ? 'proxy' : 'fetch'));
+        }, waitMs);
+        entry.timer = timer;
+
+        if (proxyUrl) {
+            entry.via = 'proxy';
+            if (typeof fetch !== 'function') {
+                finish(0, null, 'fetch unavailable', 'proxy');
+                return;
+            }
+            var payload = JSON.stringify({
+                method: upperMethod,
+                url: String(url || ''),
+                headers: rawHeaders,
+                body_b64: uint8ToBase64(bodyBytes)
+            });
+            var proxyInit = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload
+            };
+            if (controller) proxyInit.signal = controller.signal;
+            fetch(proxyUrl, proxyInit).then(function (resp) {
+                var statusHeader = (resp.headers && typeof resp.headers.get === 'function')
+                    ? resp.headers.get('X-XC-Status')
+                    : null;
+                if (statusHeader !== null && statusHeader !== '') {
+                    var upstreamStatus = parseInt(statusHeader, 10);
+                    return readBoundedBody(resp, MAX_HTTP_RESPONSE_BYTES, controller).then(function (bytes) {
+                        finish(isNaN(upstreamStatus) ? 0 : upstreamStatus, bytes, '', 'proxy');
+                    });
+                }
+                return resp.text().then(function (text) {
+                    var errMsg = 'proxy error';
+                    try {
+                        var parsed = JSON.parse(text);
+                        if (parsed && parsed.error) errMsg = String(parsed.error);
+                    } catch (e) {}
+                    finish(0, null, errMsg, 'proxy');
+                });
+            }).catch(function (err) {
+                var msg = (err && err.name === 'AbortError')
+                    ? 'cancelled'
+                    : (err && err.message ? err.message : String(err));
+                finish(0, null, msg, 'proxy');
+            });
+            return;
+        }
+
+        function runXhrFallback(priorError, viaLabel) {
+            if (done) return;
+            var activeVia = viaLabel || 'xhr';
+            entry.via = activeVia;
+            if (typeof XMLHttpRequest !== 'function') {
+                finish(0, null, priorError || 'XMLHttpRequest unavailable', activeVia);
+                return;
+            }
+            var remainingMs = deadline - Date.now();
+            if (remainingMs <= 0) {
+                finish(0, null, 'timeout', activeVia);
+                return;
+            }
+            var xhr;
+            try {
+                xhr = new XMLHttpRequest();
+                entry.xhr = xhr;
+                xhr.open(upperMethod, String(url || ''), true);
+                xhr.responseType = 'arraybuffer';
+                xhr.timeout = remainingMs;
+                var headerKeys = Object.keys(rawHeaders);
+                for (var i = 0; i < headerKeys.length; i++) {
+                    try {
+                        xhr.setRequestHeader(headerKeys[i], String(rawHeaders[headerKeys[i]]));
+                    } catch (hdrErr) {}
+                }
+            } catch (openErr) {
+                finish(0, null, openErr && openErr.message ? openErr.message : String(openErr), activeVia);
+                return;
+            }
+            xhr.onreadystatechange = function () {
+                if (done || xhr.readyState !== 2) return;
+                try {
+                    var lenHdr = typeof xhr.getResponseHeader === 'function'
+                        ? xhr.getResponseHeader('content-length')
+                        : null;
+                    if (lenHdr) {
+                        var declared = parseInt(lenHdr, 10);
+                        if (!isNaN(declared) && declared > MAX_HTTP_RESPONSE_BYTES) {
+                            finish(0, null, 'HTTP response body exceeds 16 MiB limit', activeVia);
+                            try { xhr.abort(); } catch (e) {}
+                        }
+                    }
+                } catch (e) {}
+            };
+            xhr.onprogress = function (ev) {
+                if (done) return;
+                if (ev && typeof ev.loaded === 'number' && ev.loaded > MAX_HTTP_RESPONSE_BYTES) {
+                    finish(0, null, 'HTTP response body exceeds 16 MiB limit', activeVia);
+                    try { xhr.abort(); } catch (e) {}
+                }
+            };
+            xhr.onload = function () {
+                if (done) return;
+                var status = xhr.status | 0;
+                if (status <= 0) {
+                    finish(0, null, priorError ? (priorError + '; XHR status 0') : 'XHR status 0', activeVia);
+                    return;
+                }
+                var buf = xhr.response;
+                if (buf && buf.byteLength > MAX_HTTP_RESPONSE_BYTES) {
+                    finish(0, null, 'HTTP response body exceeds 16 MiB limit', activeVia);
+                    return;
+                }
+                var bytes = (buf && buf.byteLength > 0) ? new Uint8Array(buf) : null;
+                finish(status, bytes, '', activeVia);
+            };
+            xhr.onerror = function () {
+                finish(0, null, priorError ? (priorError + '; XHR network error') : 'XHR network error', activeVia);
+            };
+            xhr.ontimeout = function () {
+                finish(0, null, 'timeout', activeVia);
+            };
+            xhr.onabort = function () {
+                finish(0, null, 'cancelled', activeVia);
+            };
+            try {
+                if (upperMethod !== 'GET' && upperMethod !== 'HEAD' && bodyBytes && bodyBytes.byteLength > 0) {
+                    xhr.send(bodyBytes);
+                } else {
+                    xhr.send();
+                }
+            } catch (sendErr) {
+                finish(0, null, sendErr && sendErr.message ? sendErr.message : String(sendErr), activeVia);
+            }
+        }
+
+        if (typeof fetch !== 'function') {
+            runXhrFallback('fetch unavailable', 'xhr');
+            return;
+        }
+
+        entry.via = 'fetch';
+        var init = {
+            method: upperMethod,
+            headers: rawHeaders
+        };
+        if (upperMethod !== 'GET' && upperMethod !== 'HEAD' && bodyBytes && bodyBytes.byteLength > 0) {
+            init.body = bodyBytes;
+        }
+        if (controller) init.signal = controller.signal;
+        var gotResponse = false;
+        fetch(String(url || ''), init).then(function (resp) {
+            gotResponse = true;
+            var status = resp.status | 0;
+            return readBoundedBody(resp, MAX_HTTP_RESPONSE_BYTES, controller).then(function (bytes) {
+                finish(status, bytes, '', 'fetch');
+            });
+        }).catch(function (err) {
+            if (done) return;
+            if (err && err.name === 'AbortError') {
+                finish(0, null, 'cancelled', 'fetch');
+                return;
+            }
+            var msg = (err && err.message) ? err.message : String(err);
+            if (!gotResponse && typeof XMLHttpRequest === 'function') {
+                runXhrFallback(msg, 'fetch->xhr');
+                return;
+            }
+            finish(0, null, msg, 'fetch');
+        });
+    };
+
+    // SDL2's Emscripten key table does not map Tizen TV specific keys; forward them as
+    // synthetic SDL keyboard events through the exported C helper.
+    var tizenSpecialKeyCodes = {
+        10009: true, 10182: true, 403: true, 404: true, 405: true, 406: true, 457: true, 10252: true
+    };
+
+    function forwardTizenKey(ev, down) {
+        if (!ev) return;
+        var code = ev.keyCode || ev.which || 0;
+        if (!tizenSpecialKeyCodes[code]) return;
+        if (ev.preventDefault) ev.preventDefault();
+        var mod = window.Module;
+        if (mod && typeof mod._xc_tizen_key_event === 'function') {
+            mod._xc_tizen_key_event(code | 0, down ? 1 : 0);
+        }
+    }
+
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('keydown', function (ev) {
+            forwardTizenKey(ev, true);
+        }, false);
+        window.addEventListener('keyup', function (ev) {
+            forwardTizenKey(ev, false);
+        }, false);
+        window.addEventListener('load', function () {
+            window.xcRegisterTizenKeys();
+            try {
+                var canvas = document.getElementById('canvas');
+                if (canvas && canvas.focus) canvas.focus();
+            } catch (e) {
+            }
+        }, false);
+    }
+})();
