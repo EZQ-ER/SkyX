@@ -1,0 +1,7 @@
+{
+    global:
+        SDL_main;
+        Java_skyx_cloud_ezq_SkyXActivity_nativeSetVideoSurface;
+    local:
+        *;
+};
