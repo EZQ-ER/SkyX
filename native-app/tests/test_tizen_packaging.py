@@ -41,8 +41,8 @@ OPTIONAL_TIZEN_KEYS = {
     "Info",
 }
 MANDATORY_TIZEN_KEYS = {"Return", "Exit", "Up", "Down", "Left", "Right", "Enter"}
-TIZEN_PACKAGE_ID = "SkyX"
-TIZEN_APP_ID = "SkyX"
+TIZEN_PACKAGE_ID = "SKYX000001"
+TIZEN_APP_ID = "SKYX000001.SkyX"
 FORBIDDEN_BRANDING = ("xbox", "microsoft", "samsung", "lg", "webos", "tizen")
 
 
