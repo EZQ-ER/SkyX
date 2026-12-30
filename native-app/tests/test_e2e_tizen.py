@@ -30,7 +30,7 @@ SAMPLE_CONFIG_XML = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
     '<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"'
     ' id="http://github.com/EZQ-ER/SkyX" version="0.4.2" viewmodes="maximized">\n'
-    '  <tizen:application id="SkyX" package="SkyX" required_version="5.5"/>\n'
+    '  <tizen:application id="SkyX000001.SkyX" package="SkyX000001" required_version="5.5"/>\n'
     '  <content src="index.html"/>\n'
     '  <name>SkyX</name>\n'
     '</widget>\n'
@@ -113,8 +113,8 @@ def main():
         make_wgt(valid_wgt)
         meta = e2e_tizen.validate_wgt(valid_wgt)
         check(meta["config"]["version"] == "0.4.2", f"unexpected version: {meta}")
-        check(meta["config"]["package_id"] == "SkyX", f"unexpected package_id: {meta}")
-        check(meta["config"]["app_id"] == "SkyX", f"unexpected app_id: {meta}")
+        check(meta["config"]["package_id"] == "SkyX000001", f"unexpected package_id: {meta}")
+        check(meta["config"]["app_id"] == "SkyX000001.SkyX", f"unexpected app_id: {meta}")
         check(meta["member_count"] == len(e2e_tizen.REQUIRED_WGT_MEMBERS), f"unexpected member count: {meta}")
 
         extract_dir = tmpdir / "unpacked"

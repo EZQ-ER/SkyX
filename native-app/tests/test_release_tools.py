@@ -39,7 +39,7 @@ def write_repo(root, version="0.4.1", changelog=None, config_xml=None):
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"\n'
             f'        id="http://github.com/EZQ-ER/SkyX" version="{version}" viewmodes="maximized">\n'
-            '  <tizen:application id="SkyX" package="SkyX" required_version="5.5"/>\n'
+            '  <tizen:application id="SkyX000001.SkyX" package="SkyX000001" required_version="5.5"/>\n'
             '  <content src="index.html"/>\n'
             '  <name>SkyX</name>\n'
             "</widget>\n"
