@@ -1,0 +1,81 @@
+# Private/local notes, handoff docs, captured evidence
+/.local/
+/.private/
+/*.local
+/HANDOFF.local.md
+
+# OS / editor noise
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+/.idea/
+/.vscode/
+*.code-workspace
+
+# Fetched/built dependencies and toolchains
+/native-app/third_party
+/toolchains/
+/toolchain/
+/.cache/
+/.ccache/
+
+# Build output and compiler caches
+/native-app/dist/
+/native-app/build/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+/compile_commands.json
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+
+# Packaged artifacts: IPKs are release assets and are never committed
+*.ipk
+*.tar.gz
+*.tgz
+*.zip
+*.7z
+
+# Runtime state, credentials and tokens
+**/conf/
+*.tokens.json
+tokens*.json
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Logs, captured media and private mock-ups (may contain account data)
+*.log
+logs/
+/native-app/mock-images/
+*.h264
+*.h265
+*.mp4
+*.mkv
+
+# Python / Node tooling and test coverage
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+coverage/
+.coverage/
+htmlcov/
+node_modules/
+.pnpm-store/

@@ -206,7 +206,10 @@ private:
     int64_t session_left_ms();
     int stream_time_left_s_locked();      // for display and warnings only: -1 unknown, -2 unlimited
     void service_time_warnings();
+    int stream_menu_time_s_locked();      // last reported figure; free sessions count down
+    void service_time_pill();
     int account_playtime_s_ = -1;         // from the account, as of account_playtime_at_ms_
+    std::atomic<bool> account_free_ads_{false};
     int64_t account_playtime_at_ms_ = 0;
     int time_warning_level_ = 0;
     bool time_up_ = false;                 // overlay shows the final countdown
@@ -232,6 +235,7 @@ private:
     void refresh_shell_locked();
     void normalize_shell_focus_locked();
     void rebuild_home_tiles_locked();
+    void promote_recent_locked(const std::string &game_id);
     application::LibraryGridLayout library_grid_layout_locked() const;
     void apply_filter_locked();
     void set_titles(const std::vector<Game> &titles);
@@ -371,6 +375,7 @@ private:
                                         uint32_t background_epoch, const std::string &detail = {});
     void apply_pending_home_refresh();
     application::SessionActivity session_activity_locked() const;
+    bool is_live_game_locked(const GameId &id) const;
     bool shell_background_visible_locked() const;
     void refresh_background_gate();
     void suspend_background_work();
@@ -565,6 +570,9 @@ private:
     std::atomic<bool> cancel_{false}, quit_{false}, after_cancel_{false}, rejected_{false};
     bool drew_transparent_ = false;
     int drew_idle_ = 0;
+    int stream_pill_s_ = -1;               // gameplay time pill; -1 = hidden
+    int drawn_pill_s_ = -1;
+    TimePillTimer time_pill_timer_;
     application::StreamHudSampler hud_sampler_;
     int64_t last_hud_draw_ms_ = 0;
     int drawn_hud_mode_ = 0;

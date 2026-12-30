@@ -205,7 +205,7 @@ void game_detail(Ui &ui, const GameDetailState &d, MotionState *motion, double t
     const bool header_owns_focus = shell && shell->header_focused;
     const bool playable = tile.badges.cloud_playable;
     const bool claim = claimable(tile);
-    const std::string play_label = playable ? std::string(T("Play with cloud"))
+    const std::string play_label = playable ? std::string(T(d.live ? "Continue playing" : "Play with cloud"))
                                    : claim  ? std::string(T("Get the game"))
                                             : std::string(T("Unavailable"));
     const std::string fav_label_off = T("Favorite");

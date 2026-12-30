@@ -8,6 +8,35 @@ adopts [Semantic Versioning](https://semver.org/) from the first public release
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-30
+
+### Changed
+
+- Flatter TV interface: black background, neutral grey surfaces, smaller corner radii,
+  solid buttons and a white focus outline instead of glows and ambient washes.
+- "Continue playing" now appears only on the game page, while that session is running.
+- Greek: the Home row heading now reads "Παίχτηκαν πρόσφατα".
+
+### Added
+
+- Greek (`el-GR`) interface and stream language.
+
+### Added (free sessions)
+
+- Free, ad-supported sessions count down from 30 minutes when the service reports no figure,
+  with the low-time warnings, the final 5 second countdown and return to the library.
+
+### Fixed
+
+- For paid time, the SkyX menu now shows the last cloud playtime the service reported instead of counting it
+  down locally. A missing update keeps the previous figure.
+
+### Changed
+
+- The in-game time pill now hides itself: it shows for 5 seconds at stream start and at 10, 5
+  and 1 minutes left. The SkyX menu still shows it whenever the menu is open. It now also
+  appears for paid limited hours and, at stream start only, for unlimited time.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added
@@ -190,8 +219,8 @@ adopts [Semantic Versioning](https://semver.org/) from the first public release
   `licenses/MIT-fluentui-system-icons.txt`), compiled 256x256 OpenXCloud Arched Cloud X mark,
   clean-room console silhouettes, monochrome `GAME PASS` / `EA Play` / `U+` badges, 7 XDS
   spring curves (`Full` / `Reduced` / `Minimal`), strict `<= 22` active artwork texture cap,
-  High contrast and Text size accessibility settings, and full 9-language UI translations
-  (`nl`, `tr`, `fr`, `de`, `es`, `it`, `pt`, `pl`, `ru`).
+  High contrast and Text size accessibility settings, and full 8-language UI translations
+  (`nl`, `tr`, `fr`, `de`, `es`, `it`, `pt`, `pl`).
 - Notify-only Update Available modal with a scannable zero-texture QR code, LG Homebrew
   Channel launch with browser fallback on webOS, and a `.wgt` install hint on Tizen.
 
@@ -914,7 +943,7 @@ boost and post-stream feedback dialog. No fake toggles were added.
   hotplug, PS4/PS5 to Xbox button mapping, controller layout/deadzone settings, remote
   fallback gamepad, and identical D-pad/left-stick menu navigation.
 - UI localization: English (default), Dutch, Turkish, French, German, Spanish, Italian,
-  Portuguese, Polish and Russian, selectable from settings or the TV locale.
+  Portuguese and Polish, selectable from settings or the TV locale.
 - Procedural visuals and accessibility: generated cover/card placeholders, WCAG contrast
   tokens, visible focus rings and consistent rounded cards.
 - Branding: "Open Stream" mark (an open ring with a play triangle exiting the opening),
@@ -952,7 +981,8 @@ boost and post-stream feedback dialog. No fake toggles were added.
 - Private vulnerability reporting and token-storage expectations are documented in
   `SECURITY.md`; local/private notes and artifacts stay in the gitignored `.local/`.
 
-[Unreleased]: https://github.com/EZQ-ER/SkyX/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/EZQ-ER/SkyX/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/EZQ-ER/SkyX/compare/v1.3.0...v1.5.0
 [1.3.0]: https://github.com/EZQ-ER/SkyX/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/EZQ-ER/SkyX/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/EZQ-ER/SkyX/compare/v1.0.3...v1.1.0

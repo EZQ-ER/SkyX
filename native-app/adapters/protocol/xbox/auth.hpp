@@ -191,9 +191,11 @@ public:
         if (!body) return std::nullopt;
         const CloudPlaytime playtime = cloud_playtime(*body);
         playtime_seconds_.store(playtime.seconds, std::memory_order_release);
+        playtime_free_.store(playtime.free_ads, std::memory_order_release);
         return playtime.label;
     }
     int cloud_playtime_seconds() const override { return playtime_seconds_.load(std::memory_order_acquire); }
+    bool cloud_playtime_free() const override { return playtime_free_.load(std::memory_order_acquire); }
     std::vector<std::string> cloud_regions() const override { return auth_.cloud_regions(); }
     std::string selected_cloud_region() const override { return auth_.selected_cloud_region(); }
     std::string selected_console_region() const override { return auth_.console_region(); }
@@ -215,6 +217,7 @@ public:
 private:
     Auth &auth_;
     std::atomic<int> playtime_seconds_{kPlaytimeUnknown};
+    std::atomic<bool> playtime_free_{false};
 };
 
 }  // namespace xs

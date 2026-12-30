@@ -98,6 +98,7 @@ struct GameDetailState {
     int total_playtime_minutes = 0;
     int64_t now_epoch = 0;
     bool loading = false;
+    bool live = false;        // this game's cloud session is still running
     bool claim_open = false;  // "Get the game" popup (QR code + store link)
 };
 
@@ -371,7 +372,8 @@ void stream_menu(ui::Ui &ui, int focus, bool local_coop_on,
                  int active_tab = guide_tab::kPrimary, const SocialListView *social = nullptr,
                  const AchievementSummary *game_achievement = nullptr, int hud_mode = 0);
 void stream_hint(ui::Ui &ui, const std::string &text);
-void time_up_countdown(ui::Ui &ui, int seconds);
+void cloud_time_pill(ui::Ui &ui, int remaining_playtime_seconds);
+void time_up_countdown(ui::Ui &ui, int ms_left);
 void stream_hud(ui::Ui &ui, const application::StreamHudView &hud);
 
 // Floating bottom-right video window while browsing with a live session (PiP).

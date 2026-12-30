@@ -262,7 +262,7 @@ time), then `$HOME` and system stores.
   Streaming overlays/HUD/logs, idle warning and PiP. Library includes inline search, keyboard,
   multi-select AND filters and vertical card scroll.
 - Localization: all visible strings use `xs::i18n::tr("English source")`; languages `en`,
-  `nl`, `tr`, `fr`, `de`, `es`, `it`, `pt`, `pl`, `ru`, with English fallback.
+  `nl`, `tr`, `fr`, `de`, `es`, `it`, `pt`, `pl`, `el`, with English fallback.
 - Settings (`conf/settings.json`, atomic JSON): video quality/frame rate/bitrate/codec/audio
   buffer, cloud region, region-lock bypass (`Off`, `Brazil`, `Germany`, `Japan`, `Korea`, `Poland`, `United Kingdom`,
   `United States`), IPv6, stream language, HUD/logs, controller layout/deadzone (default

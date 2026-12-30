@@ -9,10 +9,28 @@
   <p><img src="https://raw.githubusercontent.com/EZQ-ER/SkyX/main/native-app/tools/preview/icon_large.png" alt="SkyX Preview" width="65" height="65"></p>
   <h1>SkyX Preview</h1>
   <p><strong>Automated test channel.</strong> Preview builds come from the latest app changes on the main branch and install side by side with the stable SkyX app under the separate app id <code>skyx.cloud.ezq.preview</code>, with separate tokens and settings. They carry the PREVIEW ribbon and watermark, may be less stable than releases, and never require a new release version.</p>
-  <h2>What is new in 1.3.0</h2>
+  <h2>What is new in 1.5.0</h2>
+  <h3>Changed</h3>
+  <ul>
+    <li>Flatter TV interface: black background, neutral grey surfaces, smaller corner radii, solid buttons and a white focus outline instead of glows and ambient washes.</li>
+    <li>&quot;Continue playing&quot; now appears only on the game page, while that session is running.</li>
+    <li>Greek: the Home row heading now reads &quot;Παίχτηκαν πρόσφατα&quot;.</li>
+  </ul>
   <h3>Added</h3>
   <ul>
-    <li>Settings -&gt; Streaming <code>Bypass region lock</code> option (<code>Off</code>, <code>Brazil</code>, <code>Japan</code>, <code>Korea</code>, <code>Poland</code>, <code>United States</code>) that sends a fixed country IP in <code>X-Forwarded-For</code> only on Xbox Cloud Gaming offering login requests, so accounts in unsupported regions can unlock cloud gaming without a VPN. Default is Off and it does not affect Remote Play, sign-in, profile, catalog, artwork, or update requests. Use at your own risk, like a VPN.</li>
+    <li>Greek (<code>el-GR</code>) interface and stream language.</li>
+  </ul>
+  <h3>Added (free sessions)</h3>
+  <ul>
+    <li>Free, ad-supported sessions count down from 30 minutes when the service reports no figure, with the low-time warnings, the final 5 second countdown and return to the library.</li>
+  </ul>
+  <h3>Fixed</h3>
+  <ul>
+    <li>For paid time, the SkyX menu now shows the last cloud playtime the service reported instead of counting it down locally. A missing update keeps the previous figure.</li>
+  </ul>
+  <h3>Changed</h3>
+  <ul>
+    <li>The in-game time pill now hides itself: it shows for 5 seconds at stream start and at 10, 5 and 1 minutes left. The SkyX menu still shows it whenever the menu is open. It now also appears for paid limited hours and, at stream start only, for unlimited time.</li>
   </ul>
   <h2>About SkyX</h2>
   <p>SkyX is an open-source, non-commercial native cloud gaming and Remote Play client for LG webOS TVs, written in C++17 with no Chromium or browser runtime. It uses hardware video and audio, raw gamepad input, configurable bitrate caps and a floating picture-in-picture window.</p>

@@ -31,6 +31,8 @@ public:
     virtual std::optional<std::string> cloud_playtime_label() { return std::string(); }
     // Seconds left as of the last cloud_playtime_label() call: -1 unknown, -2 unlimited.
     virtual int cloud_playtime_seconds() const { return -1; }
+    // Whether that answer means sessions are free and ad-supported.
+    virtual bool cloud_playtime_free() const { return false; }
     // False when the account/region can only use Remote Play (xHome) without Cloud Gaming.
     virtual bool cloud_available() const { return true; }
     // True only when Cloud Gaming is confirmed unavailable for this account's region.

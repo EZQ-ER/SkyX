@@ -663,6 +663,13 @@ void Stream::keepalive_loop() {
             Response r = session_api("POST", endpoints::kKeepAlive, json::object());
             if (!running_ || ended_) break;
             LOGI("stream", "Keepalive -> %ld", r.status);
+            if (r.ok()) {
+                const int left = parse_remaining_playtime_seconds(r.json_body());
+                if (left > 0) {
+                    latest_playtime_seconds_.store(left, std::memory_order_release);
+                    LOGI("stream", "Keepalive reports %d s of playtime left", left);
+                }
+            }
             if (keepalive_reports_session_ended(r.status, r.body)) {
                 LOGW("stream", "Keepalive reports session ended (%ld)", r.status);
                 end(EndReason::ConnectionLost);

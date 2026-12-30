@@ -9,22 +9,22 @@
 namespace xs::ui::tok {
 
 // Surface ramp (exact measured XDS dark #060709 base + elevation ramp).
-constexpr Color kStage{10, 16, 12};                       // #060709 measured XDS base surface
-constexpr Color kBase{10, 16, 12};                        // #060709
-constexpr Color kBaseDeep{10, 16, 12};                    // #060709
-constexpr Color kElevation1{19, 28, 22};               // #17191B (Settings rail / help card)
-constexpr Color kElevation2{24, 34, 27};               // #1B1D20 (sheets / modals)
-constexpr Color kElevation2Translucent{27, 29, 32, 250};  // #1B1D20FA
-constexpr Color kSurface{27, 38, 31};                  // #1E2023 (tiles / cards)
+constexpr Color kStage{0, 0, 0};  // OLED black
+constexpr Color kBase{0, 0, 0};  // OLED black
+constexpr Color kBaseDeep{0, 0, 0};  // OLED black
+constexpr Color kElevation1{18, 19, 20};  // rail
+constexpr Color kElevation2{30, 31, 34};  // sheet
+constexpr Color kElevation2Translucent{24, 25, 27};  // solid sheet
+constexpr Color kSurface{26, 27, 29};  // tile
 constexpr Color kSurfaceRaised{37, 40, 44};            // #25282C
 constexpr Color kSurfaceHigh{50, 54, 60};
 constexpr Color kAvatarBackdrop{62, 67, 75};           // #3E434B
 constexpr Color kDividerSubtle{72, 78, 88};            // #484E58
-constexpr Color kSidebar{19, 28, 22};                  // #17191B Settings left rail
-constexpr Color kCard{27, 38, 31};                     // #1E2023
-constexpr Color kOverlay{27, 29, 32, 250};             // #1B1D20FA (Guide / Sheet / Modal)
+constexpr Color kSidebar{18, 19, 20};  // rail
+constexpr Color kCard{26, 27, 29};  // tile
+constexpr Color kOverlay{24, 25, 27};  // solid sheet
 constexpr Color kOverlayBar{30, 32, 35};               // #1E2023
-constexpr Color kOverlayBorder{255, 255, 255, 42};     // crisp glass sheet border
+constexpr Color kOverlayBorder{255, 255, 255, 24};  // flat sheet edge
 constexpr Color kHairline{107, 117, 132, 51};          // #6B758433
 constexpr Color kHairlineHighContrast{255, 255, 255, 110};
 constexpr Color kSkeletonBase{255, 255, 255, 26};      // #FFFFFF1A
@@ -35,16 +35,16 @@ constexpr Color kShimmerStatic{36, 39, 44};
 constexpr Color kField{21, 23, 25, 165};               // Search capsule fill
 constexpr Color kHeaderActivePill{59, 63, 71, 77};     // rgba(59,63,71,0.30)
 constexpr Color kTabActiveBg{37, 194, 95, 60};       // XDS active L2 tab pill
-constexpr Color kPill{64, 69, 77, 140};                // rgba(64,69,77,0.55)
-constexpr Color kPillHover{82, 88, 98, 178};
-constexpr Color kRowHighlight{64, 69, 77, 140};
-constexpr Color kGlassButton{64, 69, 77, 140};         // rgba(64,69,77,0.55)
+constexpr Color kPill{40, 42, 46};  // flat fill
+constexpr Color kPillHover{58, 61, 66};  // flat fill, active
+constexpr Color kRowHighlight{40, 42, 46};  // flat fill
+constexpr Color kGlassButton{40, 42, 46};  // flat fill
 constexpr Color kGlassButtonBorder{107, 117, 132, 51}; // #6B758433
 constexpr Color kGlassBorderBright{255, 255, 255, 42};
-constexpr Color kGlassButtonHover{82, 88, 98, 178};
-constexpr Color kGlassButtonFocus{64, 69, 77, 140};
-constexpr Color kButton{64, 69, 77, 140};
-constexpr Color kButtonHover{82, 88, 98, 178};
+constexpr Color kGlassButtonHover{58, 61, 66};  // flat fill, active
+constexpr Color kGlassButtonFocus{40, 42, 46};  // flat fill
+constexpr Color kButton{40, 42, 46};  // flat fill
+constexpr Color kButtonHover{58, 61, 66};  // flat fill, active
 
 // Ink scale.
 constexpr Color kText{255, 255, 255};
@@ -53,10 +53,10 @@ constexpr Color kTextMuted{255, 255, 255, 166};        // rgba(255,255,255,0.65)
 constexpr Color kTextMutedHighContrast{255, 255, 255, 215};
 constexpr Color kTextDim{255, 255, 255, 115};          // rgba(255,255,255,0.45)
 constexpr Color kTextOnLight{15, 17, 20};
-constexpr Color kFocusRing{37, 194, 95};             // crisp 4px #FFFFFF + 12px soft white halo
+constexpr Color kFocusRing{255, 255, 255};  // solid white focus outline
 
 // Ambient radial hero wash (Home default measured: rgba(86, 106, 87, 0.70)).
-constexpr Color kHomeAmbientDefault{23, 125, 40, 190};
+constexpr Color kHomeAmbientDefault{0, 0, 0, 0};  // no ambient wash
 constexpr float kHomeAmbientCenterX = 0.4802f;
 constexpr float kHomeAmbientCenterY = 0.0f;
 constexpr float kHomeAmbientRadiusX = 0.44f;
@@ -106,17 +106,17 @@ constexpr int scaled(int px) { return px; }
 constexpr int scaled_even(int px) { return px + (px & 1); }
 
 // Radii (exact XDS).
-constexpr int kRadiusXs = 6;
-constexpr int kRadiusSubTile = 8;
-constexpr int kRadiusSm = 10;
-constexpr int kRadiusMd = 12;
-constexpr int kRadiusWide = 12;
-constexpr int kRadiusIcon = 12;
-constexpr int kRadiusCard = 16;
-constexpr int kRadiusTile = 16;
-constexpr int kRadiusPanel = 20;
-constexpr int kRadiusSheet = 32;
-constexpr int kRadiusDialog = 32;
+constexpr int kRadiusXs = 3;
+constexpr int kRadiusSubTile = 4;
+constexpr int kRadiusSm = 4;
+constexpr int kRadiusMd = 6;
+constexpr int kRadiusWide = 6;
+constexpr int kRadiusIcon = 6;
+constexpr int kRadiusCard = 6;
+constexpr int kRadiusTile = 6;
+constexpr int kRadiusPanel = 8;
+constexpr int kRadiusSheet = 10;
+constexpr int kRadiusDialog = 10;
 constexpr int kRadiusPill = 9999;
 
 // Spacing scale (4 px base).

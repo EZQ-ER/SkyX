@@ -367,8 +367,8 @@ int main(int argc, char *argv[]) {
             screens::home(ui, base_home, sh);
             i18n::set_language("en");
         }});
-        shots.push_back({"home-profile-multi-ru", [&] {
-            i18n::set_language("ru");
+        shots.push_back({"home-profile-multi-el", [&] {
+            i18n::set_language("el");
             screens::Shell sh = base_shell;
             sh.other_accounts = {
                 {"acct-1", "PlayerTwo", "Player Two"},
@@ -415,8 +415,8 @@ int main(int argc, char *argv[]) {
             h.lower_focus = 2;
             screens::home(ui, h, base_shell);
         }});
-        shots.push_back({"home-ru-large", [&] {
-            i18n::set_language("ru");
+        shots.push_back({"home-el-large", [&] {
+            i18n::set_language("el");
             ui.set_accessibility(false, 1);
             screens::home(ui, base_home, base_shell);
             ui.set_accessibility(false, 0);
@@ -577,8 +577,8 @@ int main(int argc, char *argv[]) {
             screens::library(ui, l, sh);
             i18n::set_language("en");
         }});
-        shots.push_back({"library-sort-ru-large", [&] {
-            i18n::set_language("ru");
+        shots.push_back({"library-sort-el-large", [&] {
+            i18n::set_language("el");
             ui.set_accessibility(false, 1);
             auto l = base_library;
             l.filters = catalog_filter::kFavorites;
@@ -915,7 +915,7 @@ int main(int argc, char *argv[]) {
         // Every Settings category in every supported locale: long labels, values, sliders, toggles
         // and help copy must wrap in full without truncation or overlap.
         {
-            static const char *const locales[] = {"nl", "tr", "fr", "de", "es", "it", "pt", "pl", "ru"};
+            static const char *const locales[] = {"nl", "tr", "fr", "de", "es", "it", "pt", "pl", "el"};
             static const char *const cat_ids[] = {"audio", "streaming", "input", "account"};
             static const int cat_focus[] = {2, 6, 12, 17};
             for (const char *locale : locales) {
@@ -1357,8 +1357,8 @@ int main(int argc, char *argv[]) {
             screens::game_detail(ui, d, nullptr, 0.0, &base_shell);
             ui.set_accessibility(false, 0);
         }});
-        shots.push_back({"settings-xlarge-ru", [&] {
-            i18n::set_language("ru");
+        shots.push_back({"settings-xlarge-el", [&] {
+            i18n::set_language("el");
             ui.set_accessibility(false, 2);
             auto rows = settings_rows;
             rows[19].value = "Extra large";

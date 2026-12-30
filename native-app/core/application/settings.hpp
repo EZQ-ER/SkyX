@@ -13,9 +13,9 @@ struct SettingsState {
     static constexpr const char *kResolutionCodes[] = {"auto", "720p", "1080p", "1080p-hq", "1440p"};
     static constexpr const char *kFps[] = {"Auto", "60 fps", "30 fps"};
     static constexpr const char *kLocales[] = {"System", "en-US", "nl-NL", "de-DE", "fr-FR", "es-ES",
-                                               "it-IT", "tr-TR", "pt-PT", "pl-PL", "ru-RU"};
+                                               "it-IT", "tr-TR", "pt-PT", "pl-PL", "el-GR"};
     static constexpr const char *kLocaleCodes[] = {"system", "en-US", "nl-NL", "de-DE", "fr-FR", "es-ES",
-                                                   "it-IT", "tr-TR", "pt-PT", "pl-PL", "ru-RU"};
+                                                   "it-IT", "tr-TR", "pt-PT", "pl-PL", "el-GR"};
     static constexpr int kLocaleCount = static_cast<int>(sizeof(kLocales) / sizeof(kLocales[0]));
     static constexpr const char *kLayouts[] = {"Xbox standard", "Swap A/B", "Swap X/Y", "Swap A/B + X/Y"};
     static constexpr const char *kDeadzones[] = {"Off", "4%", "8%", "15%"};

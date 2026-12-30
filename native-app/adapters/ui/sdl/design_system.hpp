@@ -51,7 +51,9 @@ inline void focus_ring(Ui &ui, int x, int y, int w, int h, int radius, float pro
                        Color color = tok::kFocusRing) {
     const float p = motion::clamp01(progress);
     if (p <= 0.001f || w <= 0 || h <= 0) return;
-    ui.focus_ring_halo(x, y, w, h, radius, p, color);
+    // Flat 3px outline with a 2px gap. No glow: it reads cleaner from the sofa.
+    const uint8_t alpha_now = static_cast<uint8_t>(std::lround(color.a * p));
+    ui.rounded_outline(x - 5, y - 5, w + 10, h + 10, radius + 5, 3, tok::alpha(color, alpha_now));
 }
 
 // XDS glass button surface: rgba(64,69,77,0.55) with 1px rgba(107,117,132,0.20) border.
@@ -94,7 +96,7 @@ inline void sheet_scrim(Ui &ui, float progress, int target_alpha) {
 
 // Unified XDS elevated sheet (#1B1D20FA) with crisp 1px glass border.
 inline void sheet_panel(Ui &ui, int x, int y, int w, int h, int radius, Color fill_color,
-                        int shadow_strength = 170, Color border = tok::kOverlayBorder) {
+                        int shadow_strength = 0, Color border = tok::kOverlayBorder) {
     if (w <= 0 || h <= 0) return;
     if (shadow_strength > 0)
         ui.glow(x + w / 2, y + h / 2 + 8, w / 2 + 44, h / 2 + 44,

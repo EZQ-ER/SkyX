@@ -180,9 +180,6 @@ void home_jump_card_meta(Ui &ui, const TitleTile &t, int x, int y, int w, int h,
 
     // Focused state (or art-free fallback): deeper bottom scrim + 26px Bold title + 26px Regular recency
     if (focused && fp > 0.02f) {
-        const uint8_t scrim_mid = static_cast<uint8_t>(std::lround(170.0f * fp));
-        const uint8_t scrim_end = static_cast<uint8_t>(std::lround(232.0f * fp));
-        ui.vertical_scrim(cx, cy, cw, ch, 0.28f, 0.72f, 1.0f, 0, scrim_mid, scrim_end);
 
         const int slide_y = fluid ? static_cast<int>(std::lround((1.0f - fp) * 6.0f)) : 0;
         const std::string name = t.name.empty() ? std::string(T("Cloud game")) : t.name;
@@ -195,6 +192,9 @@ void home_jump_card_meta(Ui &ui, const TitleTile &t, int x, int y, int w, int h,
         const int recency_y = cy + ch - pad - sub_lh + slide_y;
         const int title_block_h = shown_lines * title_lh + std::max(0, shown_lines - 1) * 2;
         const int title_y = (show_sub ? (recency_y - 2) : (cy + ch - pad + slide_y)) - title_block_h;
+        // Solid caption box under the focused title, like a console dashboard.
+        ui.rounded(cx, title_y - 12, cw, cy + ch - (title_y - 12), 0,
+                   alpha(kStage, static_cast<int>(std::lround(220.0f * fp))));
         draw_wrapped(ui, name, cx + pad, title_y, kTypeTitle, text_w, 2,
                      alpha(kText, static_cast<int>(std::lround(255.0f * fp))), Weight::Bold, Align::Left, 2);
         if (show_sub) {
@@ -284,13 +284,12 @@ void home_contents(Ui &ui, const Home &h, const Shell &sh, bool draw_hints,
     const int jump_slots = has_recent_tile ? 6 : titles_n;
     const int jump_focus_idx = (h.focus >= 1 && h.focus <= jump_slots) ? h.focus - 1 : -1;
 
-    // Featured banner for the focused game.
+    // Full-width backdrop from the focused game, fading into black behind the rows.
     if (const TitleTile *hero = hero_tile(h); hero && scroll_y == 0) {
-        ui.text(T("Cloud gaming"), M, 132, kTypeSection, kBrandLime, Weight::Bold);
-        ui.text(hero->name, M, 176, 64, kText, Weight::Bold);
-        if (!hero->publisher.empty()) ui.text(hero->publisher, M, 266, 26, kTextSoft, Weight::Regular);
-        if (SDL_Texture *art = hero->hero_art ? hero->hero_art : hero->art)
-            ui.image_cover_alpha(art, W - M - 560, 112, 560, 252, 255);
+        if (SDL_Texture *art = hero->hero_art ? hero->hero_art : hero->art) {
+            ui.image_cover_alpha(art, 0, 0, W, 760, 215);
+            ui.vertical_scrim(0, 0, W, 760, 0.30f, 0.62f, 1.0f, 40, 150, 255);
+        }
     }
 
     // 4. Row 1: "Jump back in" [80, 432 - scroll_y] + 5x 280x280 tiles + 6th 2x2 collage tile

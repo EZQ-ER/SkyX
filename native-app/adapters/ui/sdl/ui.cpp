@@ -103,30 +103,50 @@ public:
         Bitmap bm;
         bm.h = base + static_cast<int>(std::ceil(-descent * scale)) + 1;
 
-        std::vector<std::pair<int, float>> glyphs;  // glyph index, pen x
+        struct Placed {
+            const Font *face;
+            int glyph;
+            float x, scale;
+        };
+        std::vector<Placed> glyphs;
         float pen = 0;
         int prev = 0;
+        const Font *prev_face = nullptr;
         for (size_t i = 0; i < s.size();) {
-            int g = stbtt_FindGlyphIndex(&info_, static_cast<int>(next_cp(s, i)));
-            if (prev) pen += scale * stbtt_GetGlyphKernAdvance(&info_, prev, g);
-            glyphs.emplace_back(g, pen);
+            const int cp = static_cast<int>(next_cp(s, i));
+            const Font *face = this;
+            int g = stbtt_FindGlyphIndex(&info_, cp);
+            // TV UI fonts may lack Greek or draw it as boxes, so Greek always uses the bundled font.
+            const bool greek = (cp >= 0x370 && cp <= 0x3FF) || (cp >= 0x1F00 && cp <= 0x1FFF);
+            if (fallback_ && (greek || g == 0)) {
+                const int other = stbtt_FindGlyphIndex(&fallback_->info_, cp);
+                if (other != 0) {
+                    face = fallback_;
+                    g = other;
+                }
+            }
+            const float s_face =
+                face == this ? scale : stbtt_ScaleForPixelHeight(&face->info_, static_cast<float>(size));
+            if (prev && face == prev_face) pen += s_face * stbtt_GetGlyphKernAdvance(&face->info_, prev, g);
+            glyphs.push_back({face, g, pen, s_face});
             int adv, lsb;
-            stbtt_GetGlyphHMetrics(&info_, g, &adv, &lsb);
-            pen += adv * scale + tracking_px;
+            stbtt_GetGlyphHMetrics(&face->info_, g, &adv, &lsb);
+            pen += adv * s_face + tracking_px;
             prev = g;
+            prev_face = face;
         }
         bm.w = static_cast<int>(std::ceil(pen)) + 2;
         if (measure_only) return bm;
 
         bm.alpha.assign(static_cast<size_t>(bm.w) * bm.h, 0);
-        for (auto [g, x] : glyphs) {
+        for (const auto &[face, g, x, gs] : glyphs) {
             int x0, y0, x1, y1;
             float shift = x - std::floor(x);
-            stbtt_GetGlyphBitmapBoxSubpixel(&info_, g, scale, scale, shift, 0, &x0, &y0, &x1, &y1);
+            stbtt_GetGlyphBitmapBoxSubpixel(&face->info_, g, gs, gs, shift, 0, &x0, &y0, &x1, &y1);
             int gw = x1 - x0, gh = y1 - y0;
             if (gw <= 0 || gh <= 0) continue;
             std::vector<uint8_t> tmp(static_cast<size_t>(gw) * gh);
-            stbtt_MakeGlyphBitmapSubpixel(&info_, tmp.data(), gw, gh, gw, scale, scale, shift, 0, g);
+            stbtt_MakeGlyphBitmapSubpixel(&face->info_, tmp.data(), gw, gh, gw, gs, gs, shift, 0, g);
             int ox = static_cast<int>(std::floor(x)) + x0 + 1, oy = base + y0;
             for (int yy = 0; yy < gh; yy++) {
                 int ty = oy + yy;
@@ -142,7 +162,10 @@ public:
         return bm;
     }
 
+    void set_fallback(const Font *f) { fallback_ = f; }
+
 private:
+    const Font *fallback_ = nullptr;
     std::string data_;
     stbtt_fontinfo info_{};
 };
@@ -169,6 +192,11 @@ Ui::Ui(SDL_Renderer *renderer, const std::vector<std::string> &font_dirs) : ren_
     light_ = load({"LG_Display-Light.ttf", "NotoSans-Light.ttf"});
     bold_ = load({"MuseoSans-Bold.ttf", "NotoSans-Bold.ttf", "NotoSans-Medium.ttf",
                   "LiberationSans-Bold.ttf", "DroidSans-Bold.ttf", "DejaVuSans-Bold.ttf"});
+    fallback_regular_ = load({"DejaVuSans.ttf"});
+    fallback_bold_ = load({"DejaVuSans-Bold.ttf"});
+    regular_->set_fallback(fallback_regular_.get());
+    if (light_) light_->set_fallback(fallback_regular_.get());
+    if (bold_) bold_->set_fallback(fallback_bold_ ? fallback_bold_.get() : fallback_regular_.get());
 }
 
 Ui::~Ui() { clear_caches(); }

@@ -1,5 +1,5 @@
 // Lightweight UI translation layer. English source strings are the keys; unknown strings fall
-// back to English. Languages: nl, tr, fr, de, es, it, pt, pl, ru.
+// back to English. Languages: nl, tr, fr, de, es, it, pt, pl, el.
 #pragma once
 
 #include <string>

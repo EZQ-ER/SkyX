@@ -968,6 +968,8 @@ std::optional<std::string> Auth::content_access_body() {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (refresh_token_.empty()) return std::nullopt;
         market = region_bypass_ == "off" ? std::string("US") : region_bypass_;
+        for (char &c : market)
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
         epoch = session_epoch_;
         if (content_auth_epoch_ == epoch && content_auth_expires_ > now() + 60) authorization = content_auth_;
     }
@@ -1008,6 +1010,9 @@ std::optional<std::string> Auth::content_access_body() {
         LOGW("auth", "Cloud playtime request failed (%ld)", r.status);
         return std::nullopt;
     }
+    // Diagnostics for a missing time tag. seconds: -1 = nothing readable, -2 = unlimited.
+    LOGW("auth", "Cloud playtime reply: market=%s bytes=%d seconds=%d", market.c_str(),
+         static_cast<int>(r.body.size()), cloud_playtime(r.body).seconds);
     return r.body;
 }
 

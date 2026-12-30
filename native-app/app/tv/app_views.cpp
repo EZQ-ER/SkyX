@@ -210,6 +210,28 @@ void App::rebuild_home_tiles_locked() {
     normalize_shell_focus_locked();
 }
 
+// With m_ held: a cloud game just started, so move it to the front of Home without waiting for the
+// service's recent list to be fetched again.
+void App::promote_recent_locked(const std::string &game_id) {
+    const auto it = std::find_if(all_titles_.begin(), all_titles_.end(),
+                                 [&](const Game &g) { return g.id == game_id; });
+    if (it == all_titles_.end()) return;
+    for (auto &g : all_titles_)
+        if (g.recent) g.recent_rank++;
+    it->recent = true;
+    it->recent_rank = 0;
+    it->last_played_epoch = static_cast<int64_t>(clock_.unix_seconds());
+    home_.now_epoch = library_.now_epoch = it->last_played_epoch;
+    rebuild_home_tiles_locked();
+    apply_filter_locked();
+    refresh_art_pointers_locked();
+    if (!home_.titles.empty()) {
+        home_.focus = 1;
+        home_.saved_jump_focus = 1;
+        shell_.header_focused = false;
+    }
+}
+
 // With m_ held: single-source grouped/flat Library grid layout matching draw & hit-testing.
 application::LibraryGridLayout App::library_grid_layout_locked() const {
     const int64_t now =

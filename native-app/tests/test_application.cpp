@@ -860,7 +860,7 @@ static void test_localization_selector_and_fallback() {
         {"tr-TR", {"Ses ve video", "Yayın", "Giriş", "Hesap"}},
         {"pt-PT", {"Áudio e vídeo", "Transmissão", "Entrada", "Conta"}},
         {"pl-PL", {"Audio i wideo", "Transmisja", "Wejście", "Konto"}},
-        {"ru-RU", {"Аудио и видео", "Трансляция", "Ввод", "Аккаунт"}},
+        {"el-GR", {"Ήχος και βίντεο", "Μετάδοση", "Είσοδος", "Λογαριασμός"}},
     };
     CHECK_EQ(sizeof(category_expectations) / sizeof(category_expectations[0]),
              static_cast<size_t>(SettingsState::kLocaleCount - 1));
@@ -876,8 +876,8 @@ static void test_localization_selector_and_fallback() {
     i18n::set_language("es-ES");
     CHECK_EQ(std::string(i18n::tr("Settings")), std::string("Ajustes"));
     CHECK_EQ(std::string(i18n::tr("Consoles")), std::string("Consolas"));
-    i18n::set_language("ru-RU");
-    CHECK_EQ(std::string(i18n::tr("Settings")), std::string("Настройки"));
+    i18n::set_language("el-GR");
+    CHECK_EQ(std::string(i18n::tr("Settings")), std::string("Ρυθμίσεις"));
     i18n::set_language("en-US");
     CHECK_EQ(std::string(i18n::tr("Settings")), std::string("Settings"));
     i18n::set_language("xx-YY");
@@ -1106,9 +1106,9 @@ static void test_text_wrap_edge_cases() {
     CHECK(ascii == (Lines{"abcd", "efgh", "ij"}));
     CHECK_EQ(join(ascii), std::string("abcdefghij"));
 
-    auto utf8 = wrap_text_lines("абвгде", 30, measure);
-    CHECK(utf8 == (Lines{"абв", "где"}));
-    CHECK_EQ(join(utf8), std::string("абвгде"));
+    auto utf8 = wrap_text_lines("αβγδεζ", 30, measure);
+    CHECK(utf8 == (Lines{"αβγ", "δεζ"}));
+    CHECK_EQ(join(utf8), std::string("αβγδεζ"));
     for (const auto &line : utf8) {
         CHECK(valid_utf8(line));
         CHECK(measure(line) <= 30);
@@ -2557,12 +2557,12 @@ static void test_guide_chord_and_stream_menu() {
         CHECK_EQ(stream_menu_focus_for_hit(kDockBase + kStreamMenuDockCount, kItemBase, kDockBase, cloud), -1);
     }
 
-    // Verify new handheld UX strings are localized in long locales (German & Russian).
+    // Verify new handheld UX strings are localized in long locales (German & Greek).
     i18n::set_language("de");
     CHECK(std::string(i18n::tr("Extra large")) != "Extra large");
     CHECK(std::string(i18n::tr("Restart stream")) != "Restart stream");
     CHECK(std::string(i18n::tr("Hold View + Menu for Guide")) != "Hold View + Menu for Guide");
-    i18n::set_language("ru");
+    i18n::set_language("el");
     CHECK(std::string(i18n::tr("Extra large")) != "Extra large");
     CHECK(std::string(i18n::tr("Restart stream")) != "Restart stream");
     CHECK(std::string(i18n::tr("Hold View + Menu for Guide")) != "Hold View + Menu for Guide");

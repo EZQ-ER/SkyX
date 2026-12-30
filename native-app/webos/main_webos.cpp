@@ -285,7 +285,7 @@ int main(int argc, char *argv[]) {
         application::SessionUseCase session_use_case(stream_adapter, stream_adapter, stream_adapter);
         update::HomebrewUpdateClient update_client(ca_bundle, update_channel());
 
-        ui::Ui ui(window.renderer(), {"/usr/share/fonts", home + "/fonts"});
+        ui::Ui ui(window.renderer(), {"/usr/share/fonts", home + "/fonts", "fonts"});
         SDL_Texture *logo = nullptr;
         SDL_Texture *logo_mask = nullptr;
         if (FILE *f = fopen("logo.png", "rb")) {

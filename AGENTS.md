@@ -5,6 +5,10 @@ tool-specific instruction file exists, this file is the source of truth.
 
 ## Project context
 
+Internal codename: **Project Kestrell**. "Kestrell" also names the engine (the "brain",
+`native-app/core`). It is internal only: never show it in the UI, packaging or release
+notes. The product name and branding stay **SkyX**. Keep the existing programming languages.
+
 SkyX is an **independent, non-commercial hobby/community project** that maximizes
 native performance on all smart TVs and devices, including keeping older/less powerful
 hardware usable. It is not part of, affiliated with, endorsed by or sponsored by

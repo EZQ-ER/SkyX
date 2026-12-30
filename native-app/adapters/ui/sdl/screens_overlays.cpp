@@ -5,6 +5,7 @@
 #include "adapters/ui/sdl/design_system.hpp"
 #include "adapters/ui/sdl/i18n.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -39,15 +40,46 @@ void draw_modal_cta(Ui &ui, int x, int y, int w, int h, int hit_id, const std::s
 // ---------------------------------------------------------------------------------------------
 // Streaming overlays
 // ---------------------------------------------------------------------------------------------
-void time_up_countdown(Ui &ui, int seconds) {
+void cloud_time_pill(Ui &ui, int remaining_playtime_seconds) {
     const int W = ui.width(), H = ui.height();
+    // Cloud time left, bottom-right corner of the screen.
+    const std::string time_label =
+        remaining_playtime_seconds == -2 ? std::string(T("Cloud time: unlimited"))
+                                           : format_remaining_ui(remaining_playtime_seconds);
+    if (!time_label.empty()) {
+        const bool low = remaining_playtime_seconds >= 0 && remaining_playtime_seconds <= 600;
+        const int tw = ui.measure_raw(time_label, kTypeTitle, Weight::Bold) + 48;
+        const int th = 56, tx = W - 32 - tw, ty = H - 32 - th;
+        ui.rounded(tx, ty, tw, th, kRadiusPill, Color{27, 29, 32, 230});
+        ui.rounded_outline(tx, ty, tw, th, kRadiusPill, 1, low ? kWarning : kGlassBorderBright);
+        ui.text_raw(time_label, tx + tw / 2, vcenter(ui, ty, th, kTypeTitle, Weight::Bold), kTypeTitle,
+                    low ? kWarning : kText, Weight::Bold, Align::Center);
+    }
+}
+
+void time_up_countdown(Ui &ui, int ms_left) {
+    const int cx = ui.width() / 2, cy = ui.height() / 2;
     ui.clear({0, 0, 0, 0});
-    ds::sheet_scrim(ui, 1.0f, 170);
-    const int w = 900, h = 560, x = (W - w) / 2, y = (H - h) / 2;
-    ds::sheet_panel(ui, x, y, w, h, kRadiusDialog, kOverlay, 230, kGlassBorderBright);
-    ui.text_raw("Your cloud time is ending", W / 2, y + 50, 46, kText, Weight::Bold, Align::Center);
-    ui.text_raw(std::to_string(std::max(1, seconds)), W / 2, y + 130, 300, kWarning, Weight::Bold, Align::Center);
-    ui.text_raw("Returning to your games", W / 2, y + h - 80, 30, kText, Weight::Regular, Align::Center);
+    ds::sheet_scrim(ui, 1.0f, 150);
+
+    constexpr int kRadius = 150, kStroke = 22, kSteps = 180;
+    constexpr double kTau = 6.283185307179586;
+    ui.rounded(cx - 182, cy - 182, 364, 364, 182, Color{27, 29, 32, 235});
+    // The ring is overlapping dots, clockwise from 12 o'clock. It drains as time runs out.
+    auto dot = [&](int step, Color c) {
+        const double a = kTau * step / kSteps;
+        const int x = cx + static_cast<int>(std::lround(std::sin(a) * kRadius));
+        const int y = cy - static_cast<int>(std::lround(std::cos(a) * kRadius));
+        ui.rounded(x - kStroke / 2, y - kStroke / 2, kStroke, kStroke, kStroke / 2, c);
+    };
+    const int lit = static_cast<int>(std::lround(std::clamp(ms_left / 5000.0, 0.0, 1.0) * kSteps));
+    for (int i = 0; i < kSteps; i++) dot(i, Color{62, 66, 74, 255});
+    for (int i = 0; i < lit; i++) dot(i, kWarning);
+
+    const int secs = std::max(1, (ms_left + 999) / 1000);
+    ui.text_raw(std::to_string(secs), cx, cy - 90, 150, kText, Weight::Bold, Align::Center);
+    ui.text_raw("Your cloud time is ending", cx, cy + 220, 40, kText, Weight::Bold, Align::Center);
+    ui.text_raw("Returning to your games", cx, cy + 280, 30, kText, Weight::Regular, Align::Center);
 }
 
 void idle_warning(Ui &ui, int seconds) {
@@ -319,20 +351,7 @@ void stream_menu(Ui &ui, int focus, bool local_coop_on, bool local_coop_pending,
         if (dock_f) ds::focus_ring(ui, fx, fy, fw, 64, kRadiusIcon, 1.0f, kFocusRing);
     }
 
-    // Cloud time left, bottom-right corner of the screen.
-    const std::string time_label =
-        !cloud ? std::string()
-        : remaining_playtime_seconds == -2 ? std::string(T("Cloud time: unlimited"))
-                                           : format_remaining_ui(remaining_playtime_seconds);
-    if (!time_label.empty()) {
-        const bool low = remaining_playtime_seconds >= 0 && remaining_playtime_seconds <= 600;
-        const int tw = ui.measure_raw(time_label, kTypeTitle, Weight::Bold) + 48;
-        const int th = 56, tx = W - 32 - tw, ty = H - 32 - th;
-        ui.rounded(tx, ty, tw, th, kRadiusPill, Color{27, 29, 32, 230});
-        ui.rounded_outline(tx, ty, tw, th, kRadiusPill, 1, low ? kWarning : kGlassBorderBright);
-        ui.text_raw(time_label, tx + tw / 2, vcenter(ui, ty, th, kTypeTitle, Weight::Bold), kTypeTitle,
-                    low ? kWarning : kText, Weight::Bold, Align::Center);
-    }
+    if (cloud) cloud_time_pill(ui, remaining_playtime_seconds);
 
     if (modal) {
         ui.set_hover_enabled(true);

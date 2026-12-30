@@ -73,6 +73,11 @@ cp "$here/LICENSE" "$stage/licenses/xcloud-native-LICENSE.txt"
 cp "$here/LICENSE" "$stage/licenses/xbStreamTV-LICENSE.txt"
 cp "$here/THIRD_PARTY_NOTICES.md" "$stage/"
 
+# Fallback fonts for scripts the TV's UI fonts lack (Greek). Licence: licenses/dejavu-fonts.txt.
+dejavu=${DEJAVU_DIR:-/usr/share/fonts/truetype/dejavu}
+mkdir -p "$stage/fonts"
+cp "$dejavu/DejaVuSans.ttf" "$dejavu/DejaVuSans-Bold.ttf" "$stage/fonts/"
+
 # Modern Mozilla CA store: legacy webOS 3.5-3.9 system stores can lack current roots for
 # login.microsoftonline.com and *.xboxlive.com. main_webos.cpp prefers this app-local copy.
 ca_bundle_src=${CA_BUNDLE_SRC:-/etc/ssl/certs/ca-certificates.crt}

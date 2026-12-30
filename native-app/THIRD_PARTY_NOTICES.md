@@ -30,7 +30,8 @@ builds on it.
 
 **MPL-2.0 (libdatachannel, libjuice):** used unmodified; source at the links above.
 
-**Fonts:** webOS builds use the fonts already installed on the TV. The Tizen WASM bundle
+**Fonts:** webOS builds use the fonts already installed on the TV, and bundle DejaVu Sans (regular
+and bold) as a fallback for Greek and other missing glyphs. The Tizen WASM bundle
 preloads DejaVu Sans because the Emscripten virtual filesystem has no TV font directory
 (see `licenses/dejavu-fonts.txt`).
 

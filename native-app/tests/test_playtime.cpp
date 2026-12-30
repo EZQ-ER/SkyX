@@ -70,6 +70,54 @@ int main() {
         warn(3600, 0, __LINE__);  // time was added
         warn(240, 4, __LINE__);
     }
+    {
+        xs::TimePillTimer pill;
+        auto expect = [&](int left, int64_t now, bool want, int line) {
+            check(std::to_string(pill.update(left, now)), std::to_string(want), line);
+        };
+        expect(-1, 0, false, __LINE__);       // time not known yet
+        expect(3600, 1000, true, __LINE__);   // game start
+        expect(3596, 5999, true, __LINE__);
+        expect(3595, 6000, false, __LINE__);  // hidden after 5 s
+        expect(600, 100000, true, __LINE__);  // 10 minutes
+        expect(595, 105000, false, __LINE__);
+        expect(300, 200000, true, __LINE__);  // 5 minutes
+        expect(295, 205000, false, __LINE__);
+        expect(60, 300000, true, __LINE__);   // 1 minute
+        expect(55, 305000, false, __LINE__);
+    }
+    {
+        xs::TimePillTimer pill;  // unlimited: game start only
+        check(std::to_string(pill.update(xs::kPlaytimeUnlimited, 1000)), "1", __LINE__);
+        check(std::to_string(pill.update(xs::kPlaytimeUnlimited, 6000)), "0", __LINE__);
+    }
+    {
+        auto expect = [&](int session, int account, int want, int line) {
+            check(std::to_string(xs::reported_playtime_seconds(session, account)), std::to_string(want), line);
+        };
+        expect(3600, 7200, 3600, __LINE__);  // the session figure wins
+        expect(0, 7200, 7200, __LINE__);     // no session figure: account figure, unchanged
+        expect(0, xs::kPlaytimeUnknown, xs::kPlaytimeUnknown, __LINE__);
+        expect(0, xs::kPlaytimeUnlimited, xs::kPlaytimeUnlimited, __LINE__);
+    }
+    {
+        auto expect = [&](int reported, bool free_ads, int want, int line) {
+            check(std::to_string(xs::session_limit_seconds(reported, free_ads)), std::to_string(want), line);
+        };
+        expect(0, true, 1800, __LINE__);
+        expect(900, true, 900, __LINE__);
+        expect(0, false, 0, __LINE__);
+        auto is_free = [&](const std::string &body, bool want, int line) {
+            check(std::to_string(xs::cloud_playtime(body).free_ads), std::to_string(want), line);
+        };
+        is_free(response(left(4, 600)), true, __LINE__);
+        is_free(response(left(2, 0) + left(4, 600)), true, __LINE__);
+        is_free(response(left(4, -1)), true, __LINE__);
+        is_free(response(left(2, 120) + left(4, 600)), false, __LINE__);
+        is_free(response(left(2, -1) + left(4, 600)), false, __LINE__);
+        is_free("", false, __LINE__);
+    }
+    if (failures) return 1;
     std::puts("playtime: all checks passed");
     return 0;
 }

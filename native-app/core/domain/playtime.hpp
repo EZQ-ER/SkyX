@@ -35,10 +35,13 @@ inline std::string duration(int64_t s) {
 
 constexpr int kPlaytimeUnknown = -1;
 constexpr int kPlaytimeUnlimited = -2;
+// Length of one free, ad-supported cloud session.
+constexpr int kFreeSessionSeconds = 30 * 60;
 
 struct CloudPlaytime {
     std::string label;                 // empty when the answer carries no playtime
     int seconds = kPlaytimeUnknown;    // time left, or one of the constants above
+    bool free_ads = false;             // the next session is a free, ad-supported one
 };
 
 // Response field 3 = map<puid, {2: monthly, 3: bought, 4: ad-supported}>, each {2: remaining seconds, -1 = no limit}.
@@ -68,11 +71,25 @@ inline CloudPlaytime cloud_playtime(const std::string &body) {
     if (unlimited) return {"Cloud time: unlimited", kPlaytimeUnlimited};
     if (has_paid && (paid > 0 || !has_ads))
         return {"Cloud time left: " + playtime_detail::duration(paid), clamp(paid)};
-    if (has_ads && ads >= 0) return {"Free with ads: " + playtime_detail::duration(ads) + " left", clamp(ads)};
-    return {};
+    if (has_ads && ads >= 0)
+        return {"Free with ads: " + playtime_detail::duration(ads) + " left", clamp(ads), true};
+    return {"", kPlaytimeUnknown, has_ads};
 }
 
 inline std::string playtime_label(const std::string &body) { return cloud_playtime(body).label; }
+
+// The Guide menu shows only figures the service reported, never one counted down locally. The
+// session's latest figure wins (0 = none yet); otherwise the account's last good answer, which
+// may be kPlaytimeUnknown or kPlaytimeUnlimited.
+inline int reported_playtime_seconds(int session_s, int account_s) {
+    return session_s > 0 ? session_s : account_s;
+}
+
+// The limit to count down from in a session: the service's figure when it sent one, else the fixed
+// free-session length. 0 = no known limit.
+inline int session_limit_seconds(int reported_s, bool free_ads) {
+    return reported_s > 0 ? reported_s : free_ads ? kFreeSessionSeconds : 0;
+}
 
 // Low-time warnings at 10, 5 and 1 minutes. Returns the minutes to announce, or 0 for nothing.
 // `level` remembers how many thresholds were already passed during this stream.
@@ -83,4 +100,22 @@ inline int playtime_warning_minutes(int seconds_left, int &level) {
     level = now;
     return announce ? (seconds_left + 59) / 60 : 0;
 }
+
+// The gameplay time pill hides itself. It appears for 5 seconds when the stream starts (or when the
+// time first becomes known) and again at 10, 5 and 1 minutes left. The SkyX menu shows it always.
+struct TimePillTimer {
+    static constexpr int64_t kShowMs = 5000;
+    bool started = false;
+    int level = 0;
+    int64_t until_ms = 0;
+
+    // Returns whether the pill is visible now. -1 and 0 mean there is nothing to show; -2 is unlimited.
+    bool update(int seconds_left, int64_t now_ms) {
+        if (seconds_left == kPlaytimeUnknown || seconds_left == 0) return false;
+        const int crossed = playtime_warning_minutes(seconds_left, level);
+        if (!started || crossed > 0) until_ms = now_ms + kShowMs;
+        started = true;
+        return now_ms < until_ms;
+    }
+};
 }  // namespace xs

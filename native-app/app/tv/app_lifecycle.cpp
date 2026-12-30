@@ -544,9 +544,14 @@ void App::refresh_stream_wait(application::FrameWaitInputs &in) {
             in.dirty = true;
         }
     }
+    // Wake the dormant loop to hide the time pill on time.
+    if (!menu_open_ && stream_pill_s_ >= 0) {
+        const int64_t hide_in = std::max<int64_t>(0, time_pill_timer_.until_ms - steady_now_ms());
+        if (in.hud_remaining_ms < 0 || hide_in < in.hud_remaining_ms) in.hud_remaining_ms = hide_in;
+    }
     // Wake the dormant loop for the final countdown of a time-limited cloud session.
     const int64_t left = session_left_ms();
-    if (left >= 0) in.idle_warning_remaining_ms = left > 5000 ? left - 5000 : std::min<int64_t>(left, 200);
+    if (left >= 0) in.idle_warning_remaining_ms = left > 5000 ? left - 5000 : std::min<int64_t>(left, 33);
     // Also wake now and then so the low-time warnings arrive on time.
     if (streaming_screen_.load(std::memory_order_acquire) &&
         (in.idle_warning_remaining_ms < 0 || in.idle_warning_remaining_ms > 5000))
@@ -598,6 +603,7 @@ bool App::process_streaming_frame(double t) {
         if (!streaming_screen_.load(std::memory_order_acquire)) return process_shell_frame(t, false);
     }
     service_time_warnings();
+    service_time_pill();
     const bool need_toast_sync =
         events != 0 || stream_dirty_.load(std::memory_order_acquire) || toast_due;
     if (need_toast_sync) sync_stream_toasts(true);
@@ -623,7 +629,7 @@ bool App::process_streaming_frame(double t) {
         (target_hud > 0 && application::hud_next_deadline_ms(true, now_ms, last_hud_draw_ms_) == 0);
     bool due = stream_dirty_.exchange(false, std::memory_order_acq_rel) || pending_ui_screenshot_ ||
                needs_transparent_clear || stream_toast_lines_ != drawn_toast_lines_ ||
-               stream_idle_kick_ != drew_idle_ || (pad_lost != drawn_pad_lost_) || hud_due;
+               stream_idle_kick_ != drew_idle_ || time_up_ || (pad_lost != drawn_pad_lost_) || hud_due;
     if (!due && !pad_lost) {
         const bool active_hint =
             stream_started_.time_since_epoch().count() != 0 && now - stream_started_ < kStreamStartHint;
@@ -944,6 +950,13 @@ application::SessionActivity App::session_activity_locked() const {
     activity.pip_paused = pip_paused_;
     activity.session_use_case_active = session_use_case_.active();
     return activity;
+}
+
+// With m_ held: true while this game's cloud session is still running.
+bool App::is_live_game_locked(const GameId &id) const {
+    if (!stream_ || !stream_->running() || !session_use_case_.active()) return false;
+    const auto target = session_use_case_.target();
+    return target && target->source == PlaySource::Cloud && target->id == id;
 }
 
 bool App::shell_background_visible_locked() const {

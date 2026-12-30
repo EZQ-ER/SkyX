@@ -1538,6 +1538,8 @@ void App::finish_stream_start(bool cloud, const ConsoleId &console_id, const std
     }
     last_stats_ = std::chrono::steady_clock::now();
     stream_started_ = std::chrono::steady_clock::now();
+    time_pill_timer_ = {};
+    stream_pill_s_ = -1;
     stream_shell_ticks_ = 0;
     stream_shell_draws_ = 0;
     stream_session_checks_ = 0;
@@ -1675,6 +1677,8 @@ void App::job_connect_cloud(const Game &t) {
         throw std::runtime_error(started.error().message_key);
     }
     finish_stream_start(true, ConsoleId{}, game_label(t));
+    std::lock_guard<std::mutex> lock(m_);
+    promote_recent_locked(t.id);
 }
 
 // Worker: ask Xbox SmartGlass to restart the linked console after the stream stopped.
@@ -2148,6 +2152,7 @@ void App::refresh_cloud_playtime_locked() {
         shell_.playtime.clear();
         playtime_checked_ms_ = -1;
         account_playtime_s_ = -1;
+        account_free_ads_ = false;
     }
     if (playtime_future_.valid()) {
         if (playtime_future_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
@@ -2156,6 +2161,7 @@ void App::refresh_cloud_playtime_locked() {
         if (label && playtime_request_owner_ == playtime_owner_) {
             shell_.playtime = *label;
             account_playtime_s_ = auth_.cloud_playtime_seconds();
+            account_free_ads_ = auth_.cloud_playtime_free();
             account_playtime_at_ms_ = playtime_checked_ms_ >= 0 ? playtime_checked_ms_ : steady_now_ms();
         }
     }
@@ -2176,7 +2182,7 @@ int64_t App::session_left_ms() {
     if (!stream || !stream_kind_cloud_ || !streaming_screen_.load(std::memory_order_acquire) ||
         stream_started_.time_since_epoch().count() == 0)
         return -1;
-    const int64_t total = stream->remaining_playtime_seconds();
+    const int64_t total = session_limit_seconds(stream->remaining_playtime_seconds(), account_free_ads_);
     if (total <= 0) return -1;
     const auto used = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - stream_started_);
     // 3 s early, so this countdown finishes before the service cuts the stream.
@@ -2192,6 +2198,36 @@ int App::stream_time_left_s_locked() {
     if (account_playtime_s_ < 0) return account_playtime_s_;
     const int64_t used = (steady_now_ms() - account_playtime_at_ms_) / 1000;
     return static_cast<int>(std::max<int64_t>(0, account_playtime_s_ - used));
+}
+
+int App::stream_menu_time_s_locked() {
+    const Stream *stream = stream_live_.load(std::memory_order_acquire);
+    if (!stream || !stream_kind_cloud_) return -1;
+    // A free session has a fixed length, so the menu counts it down like the pill does.
+    if (account_free_ads_) {
+        const int64_t left = session_left_ms();
+        if (left >= 0) return static_cast<int>(left / 1000);
+    }
+    return reported_playtime_seconds(stream->latest_playtime_seconds(), account_playtime_s_);
+}
+
+// Keeps the gameplay time pill current. Shown briefly (see TimePillTimer) for every cloud
+// session whose time figure is known, including unlimited.
+void App::service_time_pill() {
+    int seconds = -1;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (stream_ != nullptr && stream_kind_cloud_) {
+            refresh_cloud_playtime_locked();
+            seconds = stream_time_left_s_locked();
+            if (!time_pill_timer_.update(seconds, steady_now_ms())) seconds = -1;
+            if (seconds > 0) seconds = (seconds + 59) / 60 * 60;  // whole minutes
+        }
+    }
+    if (seconds != stream_pill_s_) {
+        stream_pill_s_ = seconds;
+        mark_stream_dirty();
+    }
 }
 
 void App::service_time_warnings() {

@@ -1,0 +1,443 @@
+# Release workflow: tag vX.Y.Z on main -> host tests -> cached webOS IPK & Tizen WGT
+# builds + containerized Tizen E2E -> draft GitHub release with CHANGELOG release notes,
+# verified Homebrew assets and signed Tizen WGT. Maintainer publishes the draft after
+# checking the assets and manifest.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # webos-d7ed7ee ships OpenSSL 1.1, curl 7.x and the NDL_directmedia sysroot stub required by SS4S.
+  TOOLCHAIN_URL: https://github.com/openlgtv/buildroot-nc4/releases/download/webos-d7ed7ee/arm-webos-linux-gnueabi_sdk-buildroot.tar.gz
+  TOOLCHAIN_SHA256: 32816626e99fb34922a49d0c639f7c8a30356fffb222372d4823027f1382f640
+
+jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native-app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (host)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build
+      - name: Fetch third-party sources (host header deps)
+        run: tools/fetch-deps.sh
+      - name: Run host tests
+        run: CXX=clang++ tests/run-host-tests.sh
+
+  ipk:
+    needs: host-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          file_version=$(cat VERSION)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/v}"
+            if [[ "$file_version" != "$v" ]]; then
+              echo "::error::VERSION ($file_version) does not match tag (v$v)"
+              exit 1
+            fi
+          else
+            v="$file_version"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build cmake python3
+      - name: Cache webOS SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: /tmp/webos-sdk
+          key: webos-sdk-${{ env.TOOLCHAIN_SHA256 }}
+      - name: Install webOS SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/webos-sdk
+          mkdir -p /tmp/webos-sdk
+          cd /tmp/webos-sdk
+          curl -sSLf -o sdk.tar.gz "$TOOLCHAIN_URL"
+          echo "$TOOLCHAIN_SHA256  sdk.tar.gz" | sha256sum -c -
+          tar xzf sdk.tar.gz && rm sdk.tar.gz
+          arm-webos-linux-gnueabi_sdk-buildroot/relocate-sdk.sh
+          test -f arm-webos-linux-gnueabi_sdk-buildroot/arm-webos-linux-gnueabi/sysroot/usr/share/pkgconfig/NDL_directmedia.pc
+      - name: Expose webOS toolchain
+        run: echo "WEBOS_TOOLCHAIN=/tmp/webos-sdk/arm-webos-linux-gnueabi_sdk-buildroot" >> "$GITHUB_ENV"
+      - name: Cache webOS dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: native-app/third_party
+          key: webos-deps-${{ env.TOOLCHAIN_SHA256 }}-${{ hashFiles('native-app/tools/fetch-deps.sh', 'native-app/tools/build-deps.sh') }}
+      - name: Dependencies (fetch + build for webOS)
+        working-directory: native-app
+        run: |
+          set -euo pipefail
+          need_build=0
+          if [[ "${{ steps.cache-deps.outputs.cache-hit }}" != "true" ]]; then need_build=1; fi
+          if [[ ! -f third_party/install-webos/lib/libdatachannel.a || ! -f third_party/install-webos/lib/libopus.a ]]; then need_build=1; fi
+          if [[ "$(cat third_party/install-webos/.xc-deps-flags 2>/dev/null || true)" != "-O2 -DNDEBUG" ]]; then need_build=1; fi
+          if [[ $need_build == 1 ]]; then
+            tools/fetch-deps.sh
+            tools/build-deps.sh webos
+          else
+            echo "Using cached webOS dependencies"
+          fi
+      - name: Build IPK + manifests
+        working-directory: native-app
+        run: |
+          set -euo pipefail
+          v="${{ steps.version.outputs.version }}"
+          tools/build-webos.sh "$v"
+      - name: Render release Homebrew description
+        run: |
+          set -euo pipefail
+          v="${{ steps.version.outputs.version }}"
+          python3 native-app/tools/render-homebrew-description.py \
+            --release "$v" --changelog CHANGELOG.md \
+            --out native-app/dist/full_description.html
+      - name: Verify release IPK and manifest
+        working-directory: native-app
+        run: |
+          set -euo pipefail
+          v="${{ steps.version.outputs.version }}"
+          ipk="dist/skyx.cloud.ezq_${v}_arm.ipk"
+          for path in "$ipk" dist/apps.json dist/skyx.cloud.ezq.manifest.json dist/full_description.html; do
+            if [[ ! -f $path ]]; then
+              echo "Missing release artifact $path" >&2
+              exit 1
+            fi
+          done
+          python3 - "$ipk" <<'PY'
+          import hashlib
+          import json
+          import sys
+
+          ipk = sys.argv[1]
+          data = open(ipk, "rb").read()
+          if len(data) >= 5000000:
+              sys.exit(f"{ipk} is {len(data)} bytes, over the 5000000 byte limit")
+          sha256 = hashlib.sha256(data).hexdigest()
+          apps = json.load(open("dist/apps.json", encoding="utf-8"))
+          package = apps["packages"][0]
+          inline = package["manifest"]
+          if inline["id"] != "skyx.cloud.ezq":
+              sys.exit(f"unexpected manifest id {inline['id']!r}")
+          if inline["ipkHash"]["sha256"] != sha256:
+              sys.exit("apps.json SHA-256 does not match the built IPK")
+          if inline["ipkSize"] != len(data):
+              sys.exit("apps.json ipkSize does not match the built IPK")
+          single = json.load(open("dist/skyx.cloud.ezq.manifest.json", encoding="utf-8"))
+          if single["ipkHash"]["sha256"] != sha256 or single["ipkSize"] != len(data):
+              sys.exit("single manifest hash/size does not match the built IPK")
+          print(f"Verified {ipk}: {len(data)} bytes sha256={sha256}")
+          PY
+      - name: Extract release notes
+        run: |
+          set -euo pipefail
+          v="${{ steps.version.outputs.version }}"
+          python3 native-app/tools/extract-release-notes.py \
+            "$v" CHANGELOG.md \
+            "native-app/dist/skyx.cloud.ezq_${v}_arm.ipk" \
+            native-app/dist/apps.json > "$RUNNER_TEMP/release-notes.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipk
+          path: |
+            native-app/dist/*.ipk
+            native-app/dist/apps.json
+            native-app/dist/*.manifest.json
+            native-app/dist/full_description.html
+
+  tizen-wgt:
+    name: Tizen 5.5+ WASM .wgt & E2E
+    needs: host-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          file_version=$(cat VERSION)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/v}"
+            if [[ "$file_version" != "$v" ]]; then
+              echo "::error::VERSION ($file_version) does not match tag (v$v)"
+              exit 1
+            fi
+          else
+            v="$file_version"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Fetch third-party sources
+        working-directory: native-app
+        run: tools/fetch-deps.sh
+      - name: Cache Tizen dependencies
+        id: cache-tizen-deps
+        uses: actions/cache@v4
+        with:
+          path: native-app/third_party/install-tizen
+          key: tizen-deps-${{ hashFiles('native-app/tools/containers/tizen-build.Containerfile', 'native-app/tools/fetch-deps.sh', 'native-app/tools/build-deps.sh', 'native-app/tizen/patches/*') }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build xc-tizen-build image
+        uses: docker/build-push-action@v6
+        with:
+          context: native-app/tools/containers
+          file: native-app/tools/containers/tizen-build.Containerfile
+          tags: xc-tizen-build:latest
+          load: true
+          cache-from: type=gha,scope=tizen-build
+          cache-to: type=gha,scope=tizen-build
+      - name: Build signed Tizen WGT
+        working-directory: native-app
+        run: |
+          set -euo pipefail
+          repo_root=$(cd .. && pwd)
+          v="${{ steps.version.outputs.version }}"
+          need_deps=0
+          if [[ "${{ steps.cache-tizen-deps.outputs.cache-hit }}" != "true" ]]; then need_deps=1; fi
+          if [[ ! -f third_party/install-tizen/lib/libdatachannel.a || ! -f third_party/install-tizen/lib/libopus.a ]]; then need_deps=1; fi
+          if [[ $need_deps == 1 ]]; then
+            rm -rf third_party/install-tizen
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e XC_TIZEN_IN_CONTAINER=1 \
+              -v "$repo_root:$repo_root" -w "$repo_root/native-app" \
+              xc-tizen-build:latest bash -euo pipefail -c \
+              'tools/build-deps.sh tizen && tools/build-tizen.sh "$1"' _ "$v"
+          else
+            echo "Using cached Tizen dependencies"
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e XC_TIZEN_IN_CONTAINER=1 \
+              -v "$repo_root:$repo_root" -w "$repo_root/native-app" \
+              xc-tizen-build:latest tools/build-tizen.sh "$v"
+          fi
+          wgt="dist/SkyX_${v}_tizen.wgt"
+          test -f "$wgt"
+          size=$(wc -c < "$wgt")
+          echo "Built $wgt ($size bytes)"
+          sha256sum "$wgt"
+      - name: Build xc-tizen-e2e image
+        uses: docker/build-push-action@v6
+        with:
+          context: native-app/tools/containers
+          file: native-app/tools/containers/tizen-e2e.Containerfile
+          tags: xc-tizen-e2e:latest
+          load: true
+          cache-from: type=gha,scope=tizen-e2e
+          cache-to: type=gha,scope=tizen-e2e
+      - name: Run containerized Tizen E2E
+        working-directory: native-app
+        run: |
+          set -euo pipefail
+          repo_root=$(cd .. && pwd)
+          v="${{ steps.version.outputs.version }}"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --shm-size=1g \
+            -e XC_TIZEN_E2E_IN_CONTAINER=1 \
+            -v "$repo_root:$repo_root" -w "$repo_root/native-app" \
+            xc-tizen-e2e:latest python3 tools/e2e_tizen.py \
+            --wgt "dist/SkyX_${v}_tizen.wgt" --all-versions --assert-only --out /tmp/e2e-tizen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tizen-wgt
+          path: native-app/dist/SkyX_*_tizen.wgt
+
+  android-apk:
+    name: Android & Android TV universal APK
+    needs: host-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      built: ${{ steps.check-secrets.outputs.configured }}
+    env:
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Android release signing secrets
+        id: check-secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          if [[ -z $KEYSTORE_B64 ]]; then
+            if [[ -n $KEYSTORE_PASS || -n $KEY_ALIAS || -n $KEY_PASS ]]; then
+              echo "::error::Partial Android signing secrets configured: ANDROID_KEYSTORE_BASE64 is missing"
+              exit 1
+            fi
+            echo "::warning::Android release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS) are not configured; skipping Android APK release attachment so no un-upgradeable ephemeral-key APK is published."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=()
+          [[ -n $KEYSTORE_PASS ]] || missing+=("ANDROID_KEYSTORE_PASS")
+          [[ -n $KEY_ALIAS ]] || missing+=("ANDROID_KEY_ALIAS")
+          [[ -n $KEY_PASS ]] || missing+=("ANDROID_KEY_PASS")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Incomplete Android release signing secrets: missing ${missing[*]}"
+            exit 1
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Version
+        id: version
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          file_version=$(cat VERSION)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/v}"
+            if [[ "$file_version" != "$v" ]]; then
+              echo "::error::VERSION ($file_version) does not match tag (v$v)"
+              exit 1
+            fi
+          else
+            v="$file_version"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Install Android build tools & NDK
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build cmake fonts-dejavu-core
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          sdkmgr=$(find "$sdk/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [[ -z $sdkmgr ]]; then
+            echo "sdkmanager not found under $sdk" >&2
+            exit 1
+          fi
+          pkgs=()
+          [[ -d "$sdk/ndk/${ANDROID_NDK_VERSION}" ]] || pkgs+=("ndk;${ANDROID_NDK_VERSION}")
+          [[ -f "$sdk/platforms/android-36/android.jar" ]] || pkgs+=("platforms;android-36")
+          [[ -f "$sdk/build-tools/36.0.0/aapt2" ]] || pkgs+=("build-tools;36.0.0")
+          if (( ${#pkgs[@]} > 0 )); then
+            yes | "$sdkmgr" --licenses >/dev/null 2>&1 || true
+            "$sdkmgr" --install "${pkgs[@]}"
+          fi
+          echo "ANDROID_NDK_HOME=$sdk/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_PLATFORM_JAR=$sdk/platforms/android-36/android.jar" >> "$GITHUB_ENV"
+          echo "$sdk/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "$sdk/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Fetch Android third-party sources
+        if: steps.check-secrets.outputs.configured == 'true'
+        working-directory: native-app
+        run: tools/fetch-deps.sh android
+      - name: Cache Android third-party dependencies
+        if: steps.check-secrets.outputs.configured == 'true'
+        id: cache-android-deps
+        uses: actions/cache@v4
+        with:
+          path: native-app/third_party/install-android
+          key: android-deps-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('native-app/tools/fetch-deps.sh', 'native-app/tools/build-deps.sh') }}
+      - name: Build & verify signed Android universal APK
+        if: steps.check-secrets.outputs.configured == 'true'
+        working-directory: native-app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          XC_ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          XC_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          XC_ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          ks="$RUNNER_TEMP/android-release.keystore"
+          trap 'rm -f "$ks"' EXIT
+          (umask 077 && printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$ks")
+          export XC_ANDROID_KEYSTORE="$ks"
+          v="${{ steps.version.outputs.version }}"
+          tools/build-android.sh "$v" --release
+          apk="dist/SkyX_${v}_android.apk"
+          test -f "$apk"
+          apksigner verify --verbose "$apk"
+          python3 tests/test_android_packaging.py
+          python3 tools/e2e_android.py --validate --apk "$apk"
+          sha256sum "$apk"
+      - name: Clean up temporary signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/android-release.keystore"
+      - uses: actions/upload-artifact@v4
+        if: steps.check-secrets.outputs.configured == 'true'
+        with:
+          name: android-apk
+          path: native-app/dist/SkyX_*_android.apk
+
+  draft-release:
+    name: Draft release
+    needs: [ipk, tizen-wgt, android-apk]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          file_version=$(cat VERSION)
+          v="${GITHUB_REF#refs/tags/v}"
+          if [[ "$file_version" != "$v" ]]; then
+            echo "::error::VERSION ($file_version) does not match tag (v$v)"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipk
+          path: release-assets/ipk
+      - uses: actions/download-artifact@v4
+        with:
+          name: tizen-wgt
+          path: release-assets/tizen
+      - uses: actions/download-artifact@v4
+        if: needs.android-apk.outputs.built == 'true'
+        with:
+          name: android-apk
+          path: release-assets/android
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_BUILT: ${{ needs.android-apk.outputs.built }}
+        run: |
+          set -euo pipefail
+          v="${{ steps.version.outputs.version }}"
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; skipping draft creation."
+            exit 0
+          fi
+          ipk="release-assets/ipk/skyx.cloud.ezq_${v}_arm.ipk"
+          apps="release-assets/ipk/apps.json"
+          manifest="release-assets/ipk/skyx.cloud.ezq.manifest.json"
+          description="release-assets/ipk/full_description.html"
+          wgt="release-assets/tizen/SkyX_${v}_tizen.wgt"
+          assets=("$ipk" "$apps" "$manifest" "$description" "$wgt")
+          if [[ $ANDROID_BUILT == true ]]; then
+            assets+=("release-assets/android/SkyX_${v}_android.apk")
+          fi
+          for path in "${assets[@]}"; do
+            if [[ ! -f $path ]]; then
+              echo "Missing release artifact $path" >&2
+              exit 1
+            fi
+          done
+          python3 native-app/tools/extract-release-notes.py \
+            "$v" CHANGELOG.md "$ipk" "$apps" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" \
+            "${assets[@]}" \
+            --draft --title "SkyX $v" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

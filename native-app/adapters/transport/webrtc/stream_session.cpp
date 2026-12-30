@@ -341,8 +341,10 @@ void Stream::wait_provisioned() {
                                      (r.error.empty() ? r.body.substr(0, 200) : r.error));
         }
         SessionStatus status = parse_session_status(r.json_body(), r.body);
-        if (status.remaining_playtime_seconds > 0)
+        if (status.remaining_playtime_seconds > 0) {
             remaining_playtime_seconds_.store(status.remaining_playtime_seconds, std::memory_order_release);
+            latest_playtime_seconds_.store(status.remaining_playtime_seconds, std::memory_order_release);
+        }
         if (!status.transfer_uri.empty() && status.transfer_uri != transfer_uri_) {
             transfer_uri_ = status.transfer_uri;
             LOGI("stream", "Session supplied a new host; switching session host");

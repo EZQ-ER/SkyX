@@ -54,8 +54,8 @@ void App::draw(App::Screen screen, double t) {
             std::lock_guard<std::mutex> lock(m_);
             menu_tab = stream_menu_tab_;
             refresh_cloud_playtime_locked();
-            remaining_s = stream_time_left_s_locked();
-            if (remaining_s > 0) remaining_s = (remaining_s + 59) / 60 * 60;  // redraw once a minute
+            remaining_s = stream_menu_time_s_locked();
+            if (remaining_s > 0) remaining_s = (remaining_s + 59) / 60 * 60;  // whole minutes
             social_copy = stream_social_view_;
             if (const AchievementSummary *a = find_running_game_achievement_locked()) {
                 running_ach = *a;
@@ -126,9 +126,9 @@ void App::draw(App::Screen screen, double t) {
         const bool toast_changed = toast_messages != drawn_toast_lines_;
         int idle = stream_idle_kick_;
         if (idle) {
-            if (idle != drew_idle_ || pending_ui_screenshot_ || toast_changed) {
+            if (idle != drew_idle_ || time_up_ || pending_ui_screenshot_ || toast_changed) {
                 ui_.begin_frame();
-                if (time_up_) screens::time_up_countdown(ui_, idle);
+                if (time_up_) screens::time_up_countdown(ui_, static_cast<int>(std::max<int64_t>(0, session_left_ms())));
                 else screens::idle_warning(ui_, idle);
                 if (have_toasts) screens::toast_overlay(ui_, toast_messages, false);
                 screens::preview_watermark(ui_);
@@ -181,6 +181,7 @@ void App::draw(App::Screen screen, double t) {
             hud_mode > 0 && application::hud_next_deadline_ms(true, now_ms, last_hud_draw_ms_) == 0;
         const bool need_draw = !drew_transparent_ || clearing_pad_lost || toast_changed ||
                                (active_hint != drew_stream_hint_) || (hud_mode != drawn_hud_mode_) ||
+                               stream_pill_s_ != drawn_pill_s_ ||
                                hud_refresh_due || pending_ui_screenshot_;
         if (need_draw) {
             ui_.begin_frame();
@@ -206,10 +207,12 @@ void App::draw(App::Screen screen, double t) {
             } else {
                 last_hud_draw_ms_ = 0;
             }
+            if (stream_pill_s_ >= 0) screens::cloud_time_pill(ui_, stream_pill_s_);
             if (have_toasts) screens::toast_overlay(ui_, toast_messages, false);
             screens::preview_watermark(ui_);
             capture_pending_ui_screenshot(screen);
             SDL_RenderPresent(ui_.renderer());
+            drawn_pill_s_ = stream_pill_s_;
             drew_transparent_ = true;
             drew_stream_hint_ = active_hint;
             drawn_hud_mode_ = hud_mode;
@@ -400,6 +403,7 @@ void App::draw(App::Screen screen, double t) {
             detail_.pad_name = shell_.pad_name;
             detail_.hint_pad = shell_.hint_pad;
             detail_.suppress_hints = preflight_state_.open;
+            detail_.live = is_live_game_locked(detail_game_.id);
             screens::game_detail(ui_, detail_, &motion_, t, &shell_);
             motion_.had_active = motion_.active(t);
             break;

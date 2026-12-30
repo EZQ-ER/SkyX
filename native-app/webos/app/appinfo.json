@@ -1,6 +1,6 @@
 {
     "id": "skyx.cloud.ezq",
-    "version": "1.3.0",
+    "version": "1.5.0",
     "vendor": "EZQ-ER",
     "type": "native",
     "main": "bin/xcloud-native",
