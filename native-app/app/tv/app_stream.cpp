@@ -1,4 +1,6 @@
 #include "core/domain/playtime.hpp"
+#include <ctime>
+
 #include "app/tv/tv_app.hpp"
 
 #include "adapters/storage/file/startup_cache_store.hpp"
@@ -1538,6 +1540,7 @@ void App::finish_stream_start(bool cloud, const ConsoleId &console_id, const std
     }
     last_stats_ = std::chrono::steady_clock::now();
     stream_started_ = std::chrono::steady_clock::now();
+    begin_session_clock(cloud);
     time_pill_timer_ = {};
     stream_pill_s_ = -1;
     stream_shell_ticks_ = 0;
@@ -1770,8 +1773,10 @@ void App::service_stream_events() {
         mark_ui_dirty();
         LOGW("main", "NDL video plane cannot resize; pausing stream while browsing");
     }
+    touch_session_record();
     const int64_t left = session_left_ms();
     if (left == 0) {
+        forget_session_record();
         LOGI("main", "Cloud playtime used up; returning to the library");
         stop_stream();
         {
@@ -2179,14 +2184,64 @@ void App::refresh_cloud_playtime_locked() {
 // Milliseconds left in a time-limited cloud session, or -1 when there is no limit to show.
 int64_t App::session_left_ms() {
     Stream *stream = stream_live_.load(std::memory_order_acquire);
-    if (!stream || !stream_kind_cloud_ || !streaming_screen_.load(std::memory_order_acquire) ||
-        stream_started_.time_since_epoch().count() == 0)
+    const int64_t connected = session_connected_s_.load(std::memory_order_acquire);
+    if (!stream || !stream_kind_cloud_ || !streaming_screen_.load(std::memory_order_acquire) || connected == 0)
         return -1;
-    const int64_t total = session_limit_seconds(stream->remaining_playtime_seconds(), account_free_ads_);
+    const int reported = stream->remaining_playtime_seconds();
+    const int64_t total = session_limit_seconds(reported, account_free_ads_);
     if (total <= 0) return -1;
-    const auto used = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - stream_started_);
+    const int64_t now = static_cast<int64_t>(std::time(nullptr));
+    // The service's figure is as of this connection; a free session's 30 minutes run from its first one.
+    int64_t left = total - (now - connected);
+    if (account_free_ads_) {
+        const int64_t free_left = kFreeSessionSeconds - (now - session_started_s_.load(std::memory_order_acquire));
+        left = reported > 0 ? std::min(left, free_left) : free_left;
+    }
     // 3 s early, so this countdown finishes before the service cuts the stream.
-    return std::max<int64_t>(0, (total - 3) * 1000 - used.count());
+    return std::max<int64_t>(0, (left - 3) * 1000);
+}
+
+void App::begin_session_clock(bool cloud) {
+    if (!cloud) {
+        session_connected_s_.store(0, std::memory_order_release);
+        return;
+    }
+    const int64_t now = static_cast<int64_t>(std::time(nullptr));
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        const bool same = session_record_.resumable(stream_game_id_, now) &&
+                          now - session_record_.started_s < kFreeSessionSeconds;
+        session_record_ = {stream_game_id_, same ? session_record_.started_s : now, now};
+        session_started_s_.store(session_record_.started_s, std::memory_order_release);
+        text = session_record_.serialize();
+    }
+    session_connected_s_.store(now, std::memory_order_release);
+    account_storage_.save(kSessionRecordKey, text);
+}
+
+// Called while a stream is alive, so a killed app leaves a recent "last seen" time behind.
+void App::touch_session_record() {
+    const int64_t now = static_cast<int64_t>(std::time(nullptr));
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (!stream_ || !stream_kind_cloud_ || session_record_.game_id.empty() ||
+            now - session_record_.seen_s < 15)
+            return;
+        session_record_.seen_s = now;
+        text = session_record_.serialize();
+    }
+    account_storage_.save(kSessionRecordKey, text);
+}
+
+// The player ended the session (or its time ran out), so the next launch is a new one.
+void App::forget_session_record() {
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        session_record_ = {};
+    }
+    account_storage_.remove(kSessionRecordKey);
 }
 
 // The session's own figure wins. Without one, count down from the account's figure. That estimate

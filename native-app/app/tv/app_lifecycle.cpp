@@ -1498,6 +1498,7 @@ void App::on_key(UiAction k) {
                     if (do_it && action == 1) {
                         menu_open_ = false;
                         stop_stream();
+                        forget_session_record();
                         set_screen(Screen::Home);
                         request_refresh();
                         last_stats_ = std::chrono::steady_clock::now();

@@ -1,3 +1,5 @@
+#include <ctime>
+
 #include "app/tv/tv_app.hpp"
 
 namespace xs::tv::app_detail {
@@ -403,7 +405,8 @@ void App::draw(App::Screen screen, double t) {
             detail_.pad_name = shell_.pad_name;
             detail_.hint_pad = shell_.hint_pad;
             detail_.suppress_hints = preflight_state_.open;
-            detail_.live = is_live_game_locked(detail_game_.id);
+            detail_.live = is_live_game_locked(detail_game_.id) ||
+                           session_record_.resumable(detail_game_.id, static_cast<int64_t>(std::time(nullptr)));
             screens::game_detail(ui_, detail_, &motion_, t, &shell_);
             motion_.had_active = motion_.active(t);
             break;

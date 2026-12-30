@@ -87,6 +87,7 @@
 #include "core/ports/platform_port.hpp"
 #include "core/ports/social_port.hpp"
 #include "core/ports/storage_port.hpp"
+#include "core/domain/session_record.hpp"
 #include "core/ports/update_port.hpp"
 #include "core/ports/window_port.hpp"
 
@@ -204,6 +205,9 @@ private:
     void refresh_cloud_playtime_locked();
     void forget_title_playtime_locked(const Game &game);
     int64_t session_left_ms();
+    void begin_session_clock(bool cloud);
+    void touch_session_record();
+    void forget_session_record();
     int stream_time_left_s_locked();      // for display and warnings only: -1 unknown, -2 unlimited
     void service_time_warnings();
     int stream_menu_time_s_locked();      // last reported figure; free sessions count down
@@ -519,6 +523,10 @@ private:
     std::chrono::steady_clock::time_point last_pointer_move_{};
     std::chrono::steady_clock::time_point stream_started_{};
     bool drew_stream_hint_ = false;
+    SessionRecord session_record_;  // guarded by m_
+    // Session clock (wall seconds). Independent of stream_started_, which resume_session() resets.
+    std::atomic<int64_t> session_started_s_{0};
+    std::atomic<int64_t> session_connected_s_{0};
     std::atomic<bool> last_input_pad_{false};
     std::atomic<bool> last_input_ps_{false};
     std::atomic<uint8_t> physical_pads_mask_{0};

@@ -470,6 +470,8 @@ void App::close_settings_locked() {
 }
 
 void App::load_favorites_locked() {
+    const auto saved = account_storage_.load(kSessionRecordKey);
+    session_record_ = saved && *saved ? SessionRecord::parse(**saved) : SessionRecord{};
     storage::FavoritesStore store(account_storage_);
     favorite_order_ = store.load();
     favorites_.clear();
