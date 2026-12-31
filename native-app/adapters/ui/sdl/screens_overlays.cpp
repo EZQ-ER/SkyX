@@ -193,7 +193,8 @@ void controller_disconnected_overlay(Ui &ui, bool hint_pad) {
 void stream_menu(Ui &ui, int focus, bool local_coop_on, bool local_coop_pending,
                  const std::string &title, bool cloud, int confirm_dialog, int confirm_focus,
                  int remaining_playtime_seconds, int active_tab, const SocialListView *social,
-                 const AchievementSummary *game_achievement, int hud_mode) {
+                 const AchievementSummary *game_achievement, int hud_mode,
+                 bool video_sharpening_on) {
     const int W = ui.width(), H = ui.height();
     ui.clear({0, 0, 0, 0});
     const bool modal = confirm_dialog != 0;
@@ -246,6 +247,7 @@ void stream_menu(Ui &ui, int focus, bool local_coop_on, bool local_coop_pending,
                 case StreamMenuAction::BrowsePip: return Icon::PictureInPicture;
                 case StreamMenuAction::PerformanceOverlay: return Icon::Gauge;
                 case StreamMenuAction::LocalCoop: return Icon::Controller;
+                case StreamMenuAction::VideoSharpening: return Icon::Display;
                 case StreamMenuAction::RestartConsole: return Icon::Reset;
                 case StreamMenuAction::QuitApp: return Icon::SignOut;
             }
@@ -253,7 +255,7 @@ void stream_menu(Ui &ui, int focus, bool local_coop_on, bool local_coop_pending,
         };
         auto row_control = [](application::StreamMenuAction a) -> RowControl {
             using application::StreamMenuAction;
-            if (a == StreamMenuAction::LocalCoop) return RowControl::Toggle;
+            if (a == StreamMenuAction::LocalCoop || a == StreamMenuAction::VideoSharpening) return RowControl::Toggle;
             if (a == StreamMenuAction::PerformanceOverlay) return RowControl::HudCycle;
             return RowControl::Action;
         };
@@ -261,9 +263,9 @@ void stream_menu(Ui &ui, int focus, bool local_coop_on, bool local_coop_pending,
         const int row_count = application::stream_menu_row_count(cloud);
         const int clamped_hud = std::clamp(hud_mode, 0, xs::SettingsState::kHudModeCount - 1);
 
-        const int iy0 = py + 214;  // y=230, generous clearance below subtitle
-        const int ih = 66;
-        const int igap = 8;
+        const int iy0 = py + 206;  // y=222; keeps 8 Cloud / 9 Remote rows clear of footer & achievement strip
+        const int ih = 58;
+        const int igap = 6;
         for (int i = 0; i < row_count; ++i) {
             const int iy = iy0 + i * (ih + igap);
             const bool f = !tab_bar_focused && focus == i;
@@ -286,7 +288,10 @@ void stream_menu(Ui &ui, int focus, bool local_coop_on, bool local_coop_pending,
                      vcenter(ui, iy, ih, kTypeBody, Weight::Bold), kTypeBody, 16, text_max, kText,
                      Weight::Bold);
             if (control == RowControl::Toggle) {
-                draw_toggle(ui, card_x + card_w - 78, iy + (ih - kSettingsToggleH) / 2, local_coop_on);
+                const bool toggle_on = rows[i].action == application::StreamMenuAction::VideoSharpening
+                                           ? video_sharpening_on
+                                           : local_coop_on;
+                draw_toggle(ui, card_x + card_w - 78, iy + (ih - kSettingsToggleH) / 2, toggle_on);
             } else if (control == RowControl::HudCycle) {
                 const int px_chip = card_x + card_w - 16 - chip_w;
                 const int py_chip = iy + (ih - 36) / 2;

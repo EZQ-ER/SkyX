@@ -236,10 +236,12 @@ add_library(xc_ui_sdl STATIC
     adapters/ui/sdl/screens_overlays.cpp
     adapters/ui/sdl/screens_signin.cpp
     adapters/ui/sdl/ui.cpp
+    kestrell/kestrell_egg.cpp
+    ${TP}/harfbuzz/src/harfbuzz.cc
     ${TP}/qrcodegen/c/qrcodegen.c)
 target_include_directories(xc_ui_sdl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(xc_ui_sdl SYSTEM PRIVATE
-    ${TP}/stb ${TP}/qrcodegen/c ${TP}/libdatachannel/deps/json/include)
+    ${TP}/stb ${TP}/harfbuzz/src ${TP}/qrcodegen/c ${TP}/libdatachannel/deps/json/include)
 target_compile_definitions(xc_ui_sdl PRIVATE XC_APP_VERSION="${XC_APP_VERSION}")
 if (XC_PREVIEW_BUILD)
     target_compile_definitions(xc_ui_sdl PRIVATE XC_PREVIEW_BUILD=1)

@@ -45,3 +45,9 @@ sign-in. Hardware playback on webOS follows [Moonlight for webOS](https://github
 
 xbStreamTV is not affiliated with or endorsed by Microsoft. Xbox is a trademark of the
 Microsoft group of companies.
+
+## Added for Chinese and Hindi
+
+- HarfBuzz 11.2.1 (Old MIT): text shaping. https://github.com/harfbuzz/harfbuzz
+- Noto Sans Devanagari (SIL Open Font License 1.1).
+- Droid Sans Fallback (Apache-2.0).

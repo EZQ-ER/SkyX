@@ -424,6 +424,7 @@ const char *library_sort_pill_label(LibrarySort sort) {
         case LibrarySort::Alphabetical: return T("Sort: A-Z");
         case LibrarySort::RecentlyAdded: return T("Sort: Recently added");
         case LibrarySort::FavoritesFirst: return T("Sort: Favorites first");
+        case LibrarySort::OwnedFirst: return T("Sort: Owned first");
         case LibrarySort::Default:
         default: return T("Sort: Default");
     }

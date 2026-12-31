@@ -8,6 +8,29 @@ adopts [Semantic Versioning](https://semver.org/) from the first public release
 
 ## [Unreleased]
 
+### Added
+- `Owned first` library sort option.
+- 25 and 30 Mbit/s bitrate cap options.
+- Android: low-latency AAudio output on API 27+, with SDL fallback.
+
+### Added
+- AIMD adaptive bitrate controller (`Balanced`, `Performance`, `Quality` modes) and H.264 SPS `profile_idc`/`level_idc` parsing for 2560x1440p60 (L5.1) up to 30 Mbit/s.
+- GLES2 Clarity / Contrast-Adaptive Sharpening shader and optional "Video sharpening" toggle in the In-Stream Guide (Quick Menu) for crisp 1080p → 4K TV upscaling.
+
+### Fixed
+- Tizen 5.5: EMSS per-track deferred open, H.264 L4.2 hardware cap (`avc1.64002A`), and `AppendPacketAsync` sync fallback.
+- webOS 4: return `false` on rejected/not-ready video/audio packets and guard NDL v1/v2 & LGNC symbol resolution by active module name.
+- webOS: correct button mapping (including Guide) for the Bluetooth gamepad profile 045e:02e0:0903 (ported from OpenXCloud 1.11.1).
+- Artwork service: closed lost-wakeup races on stop and resume (ported from OpenXCloud 1.5.2).
+- HUD ping no longer freezes during stalls or averages minute-old samples; the data-channel fallback is labelled NET.
+- HUD feed time (formerly DT) is now a moving average instead of the last single frame.
+
+## [2.0.0] - 2026-12-31
+
+### Added
+- Chinese (Simplified) and Hindi interface languages.
+- About entry under Settings > Account showing the build number.
+
 ## [1.5.0] - 2026-12-30
 
 ### Changed

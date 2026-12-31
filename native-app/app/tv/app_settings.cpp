@@ -234,6 +234,18 @@ void App::activate_settings_action_locked(std::unique_lock<std::mutex> &lock) {
         start_manual_update_check();
         return;
     }
+    if (label == "About") {
+        const int64_t now = clock_.monotonic_ms();
+        if (now - egg_last_press_ms_ > kestrell::kEggPressGapMs) egg_presses_ = 0;
+        egg_last_press_ms_ = now;
+        if (++egg_presses_ >= kestrell::kEggPresses) {
+            egg_presses_ = 0;
+            egg_opened_ms_ = now;
+            LOGI("main", "Easter egg opened");
+        }
+        mark_ui_dirty();
+        return;
+    }
     if (label == "Sign out") {
         if (application::session_is_active(session_activity_locked())) {
             toasts_.push("account_switch", i18n::tr("Quit the current game before switching accounts"),
@@ -255,6 +267,12 @@ void App::settings_key(UiAction k) {
 }
 
 void App::settings_key_locked(UiAction k, std::unique_lock<std::mutex> &lock) {
+    if (egg_opened_ms_ != 0) {
+        const bool closes = k == UiAction::Confirm || k == UiAction::Back || k == UiAction::Exit;
+        if (closes && clock_.monotonic_ms() - egg_opened_ms_ > kestrell::kEggCloseGuardMs) egg_opened_ms_ = 0;
+        mark_ui_dirty();
+        return;
+    }
     if (remap_open_) {
         remap_key_locked(k);
         return;

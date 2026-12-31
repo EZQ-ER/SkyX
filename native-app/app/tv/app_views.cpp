@@ -435,6 +435,8 @@ void App::open_settings_locked() {
                                                                                            : Screen::Home;
     }
     close_update_dialog_locked();
+    egg_presses_ = 0;
+    egg_opened_ms_ = 0;
     refresh_settings_rows();
     screen_ = Screen::Settings;
     library_.keyboard_open = false;

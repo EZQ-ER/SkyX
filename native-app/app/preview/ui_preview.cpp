@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "kestrell/kestrell_egg.hpp"
 #include "adapters/ui/sdl/i18n.hpp"
 #include "adapters/ui/sdl/screens.hpp"
 #include "core/application/preview_identity.hpp"
@@ -263,6 +264,11 @@ int main(int argc, char *argv[]) {
         };
 
         std::vector<std::pair<std::string, std::function<void()>>> shots;
+        for (int ms : {600, 1000, 1400, 4000}) {
+            shots.push_back({"kestrell-egg-" + std::to_string(ms), [&, ms] {
+                screens::kestrell_egg(ui, static_cast<float>(ms) / 1000.0f);
+            }});
+        }
         shots.push_back({"boot-intro-frame0", [&] {
             screens::boot_intro(ui, 0.0, false);
         }});
@@ -915,7 +921,7 @@ int main(int argc, char *argv[]) {
         // Every Settings category in every supported locale: long labels, values, sliders, toggles
         // and help copy must wrap in full without truncation or overlap.
         {
-            static const char *const locales[] = {"nl", "tr", "fr", "de", "es", "it", "pt", "pl", "el"};
+            static const char *const locales[] = {"nl", "tr", "fr", "de", "es", "it", "pt", "pl", "el", "zh", "hi"};
             static const char *const cat_ids[] = {"audio", "streaming", "input", "account"};
             static const int cat_focus[] = {2, 6, 12, 17};
             for (const char *locale : locales) {

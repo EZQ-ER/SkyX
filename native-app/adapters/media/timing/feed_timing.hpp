@@ -22,6 +22,9 @@ public:
         if (duration_us < 0) duration_us = 0;
         calls_.fetch_add(1, std::memory_order_relaxed);
         last_us_.store(duration_us, std::memory_order_relaxed);
+        // One writer per counter, so a plain load/store moving average is enough.
+        const int64_t avg = avg_us_.load(std::memory_order_relaxed);
+        avg_us_.store(avg < 0 ? duration_us : avg + (duration_us - avg) / 16, std::memory_order_relaxed);
         if (duration_us >= kFeedSlowThresholdUs) slow_.fetch_add(1, std::memory_order_relaxed);
         int64_t prev = max_us_.load(std::memory_order_relaxed);
         while (duration_us > prev &&
@@ -33,6 +36,7 @@ public:
         calls_.store(0, std::memory_order_relaxed);
         slow_.store(0, std::memory_order_relaxed);
         last_us_.store(-1, std::memory_order_relaxed);
+        avg_us_.store(-1, std::memory_order_relaxed);
         max_us_.store(0, std::memory_order_relaxed);
     }
 
@@ -41,6 +45,7 @@ public:
         out.calls = calls_.load(std::memory_order_relaxed);
         out.slow_calls = slow_.load(std::memory_order_relaxed);
         out.last_us = last_us_.load(std::memory_order_relaxed);
+        out.avg_us = avg_us_.load(std::memory_order_relaxed);
         out.max_us = max_us_.load(std::memory_order_relaxed);
         return out;
     }
@@ -49,6 +54,7 @@ private:
     std::atomic<uint64_t> calls_{0};
     std::atomic<uint64_t> slow_{0};
     std::atomic<int64_t> last_us_{-1};
+    std::atomic<int64_t> avg_us_{-1};
     std::atomic<int64_t> max_us_{0};
 };
 

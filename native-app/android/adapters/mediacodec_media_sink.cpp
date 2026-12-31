@@ -28,7 +28,7 @@ int64_t steady_now_us() {
 }  // namespace
 
 MediaCodecMediaSink::MediaCodecMediaSink(ports::AudioDecoderPort &audio, int api_level)
-    : audio_(audio), api_level_(api_level) {
+    : audio_(audio), api_level_(api_level), aaudio_(api_level) {
     jni::set_video_surface_callback(
         [this](bool ready, uint64_t generation) { on_surface_changed(ready, generation); });
 }
@@ -95,6 +95,7 @@ void MediaCodecMediaSink::set_background(bool bg) {
             policy_.note_decoder_unconfigured();
         }
         std::lock_guard<std::mutex> audio_lock(audio_mutex_);
+        aaudio_.on_background();
         if (audio_dev_ != 0) {
             SDL_PauseAudioDevice(audio_dev_, 1);
             SDL_ClearQueuedAudio(audio_dev_);
@@ -445,6 +446,7 @@ bool MediaCodecMediaSink::ensure_audio_open_locked() {
 }
 
 void MediaCodecMediaSink::close_audio_locked() {
+    aaudio_.close();
     if (audio_dev_ != 0) {
         SDL_PauseAudioDevice(audio_dev_, 1);
         SDL_ClearQueuedAudio(audio_dev_);
@@ -469,6 +471,28 @@ bool MediaCodecMediaSink::audio_packet(const std::byte *data, size_t size, uint3
         audio_.decode(data, size, rtp_ts, [&](const int16_t *pcm, int samples_per_channel) {
             if (!pcm || samples_per_channel <= 0) return;
             std::lock_guard<std::mutex> lock(audio_mutex_);
+            // AAudio first (API 27+); SDL remains the fallback.
+            if (aaudio_.eligible() && audio_dev_ == 0) {
+                {
+                    std::lock_guard<std::mutex> policy_lock(policy_mutex_);
+                    if (policy_.background()) return;
+                }
+                const AAudioPushOutcome outcome = aaudio_.push_pcm(
+                    pcm, samples_per_channel, audio_target_ms_.load(std::memory_order_acquire),
+                    steady_now_us() / 1000, &audio_buffer_query_timing_);
+                if (outcome.status != AAudioPushOutcome::Status::FallbackToSdl) {
+                    audio_dropped_.fetch_add(outcome.frames_dropped, std::memory_order_relaxed);
+                    if (outcome.status == AAudioPushOutcome::Status::Error)
+                        audio_feed_errors_.fetch_add(1, std::memory_order_relaxed);
+                    if (outcome.status == AAudioPushOutcome::Status::Pushed && outcome.frames_pushed > 0) {
+                        int64_t expected = 0;
+                        audio_start_us_.compare_exchange_strong(expected, steady_now_us(), std::memory_order_acq_rel);
+                        audio_fed_samples_.fetch_add(outcome.frames_pushed, std::memory_order_relaxed);
+                        queued_any = true;
+                    }
+                    return;
+                }
+            }
             if (!ensure_audio_open_locked()) {
                 audio_feed_errors_.fetch_add(1, std::memory_order_relaxed);
                 return;

@@ -511,6 +511,10 @@ private:
     int settings_category_ = 0;
     bool settings_category_focus_ = false;
     bool settings_editing_ = false;
+    // Project Kestrell easter egg (guarded by m_).
+    int egg_presses_ = 0;
+    int64_t egg_last_press_ms_ = 0;
+    int64_t egg_opened_ms_ = 0;  // 0 = hidden
     int guide_dock_focus_ = 0;
     int settings_confirm_action_ = 0;
     int settings_dialog_focus_ = 1;
@@ -617,6 +621,7 @@ private:
     int drawn_menu_focus_ = -1;
     bool drawn_menu_coop_ = false, drawn_menu_coop_pending_ = false;
     int drawn_menu_hud_mode_ = -1;
+    bool drawn_menu_sharpening_ = false;
     std::string drawn_menu_title_;
     bool drawn_menu_cloud_ = true;
     int drawn_menu_confirm_ = 0, drawn_menu_confirm_focus_ = 0;

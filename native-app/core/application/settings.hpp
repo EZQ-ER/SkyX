@@ -6,16 +6,18 @@
 
 namespace xs {
 
+inline constexpr const char *kAppVersion = "2.0.0";
+
 struct SettingsState {
-    static constexpr unsigned kBitrates[] = {0, 20000, 15000, 10000, 8000, 5000, 3000, 2000, 1000};  // kbit/s; 0 = Auto
+    static constexpr unsigned kBitrates[] = {0, 30000, 25000, 20000, 15000, 10000, 8000, 5000, 3000, 2000, 1000};  // kbit/s; 0 = Auto
     static constexpr int kAudio[] = {20, 40, 60, 80, 100};                         // ms
     static constexpr const char *kResolutions[] = {"Auto", "720p", "1080p", "1080p HQ", "1440p"};
     static constexpr const char *kResolutionCodes[] = {"auto", "720p", "1080p", "1080p-hq", "1440p"};
     static constexpr const char *kFps[] = {"Auto", "60 fps", "30 fps"};
     static constexpr const char *kLocales[] = {"System", "en-US", "nl-NL", "de-DE", "fr-FR", "es-ES",
-                                               "it-IT", "tr-TR", "pt-PT", "pl-PL", "el-GR"};
+                                               "it-IT", "tr-TR", "pt-PT", "pl-PL", "el-GR", "zh-CN", "hi-IN"};
     static constexpr const char *kLocaleCodes[] = {"system", "en-US", "nl-NL", "de-DE", "fr-FR", "es-ES",
-                                                   "it-IT", "tr-TR", "pt-PT", "pl-PL", "el-GR"};
+                                                   "it-IT", "tr-TR", "pt-PT", "pl-PL", "el-GR", "zh-CN", "hi-IN"};
     static constexpr int kLocaleCount = static_cast<int>(sizeof(kLocales) / sizeof(kLocales[0]));
     static constexpr const char *kLayouts[] = {"Xbox standard", "Swap A/B", "Swap X/Y", "Swap A/B + X/Y"};
     static constexpr const char *kDeadzones[] = {"Off", "4%", "8%", "15%"};
@@ -28,19 +30,24 @@ struct SettingsState {
     static constexpr const char *kHudModeCodes[] = {"off", "compact", "detailed"};
     static constexpr int kHudModeCount = 3;
     static constexpr const char *kLibrarySortCodes[] = {"default", "alphabetical", "recently_added",
-                                                        "favorites_first"};
-    static constexpr int kLibrarySortCount = 4;
+                                                        "favorites_first", "owned_first"};
+    static constexpr int kLibrarySortCount = 5;
     static constexpr const char *kRegionBypassLabels[] = {"Off", "Brazil", "Germany", "Japan",
                                                          "Korea", "Poland", "United Kingdom", "United States"};
     static constexpr const char *kRegionBypassCodes[] = {"off", "br", "de", "jp", "kr", "pl", "gb", "us"};
+    static constexpr const char *kAdaptiveBitrateLabels[] = {"Balanced (Auto)", "Performance", "Quality (Fixed)"};
+    static constexpr const char *kAdaptiveBitrateCodes[] = {"balanced", "performance", "quality"};
+    static constexpr int kAdaptiveBitrateCount = 3;
     static constexpr int kResolutionCount = 5;
-    static constexpr int kBitrateCount = 9;
+    static constexpr int kBitrateCount = 11;
     static constexpr int kAudioCount = 5;
     static constexpr int kUiAnimationCount = 4;
     static constexpr int kTextScaleCount = 3;
     static constexpr int kRegionBypassCount = 8;
 
-    int bitrate = 0;     // index into kBitrates
+    int bitrate = 0;           // index into kBitrates
+    int adaptive_bitrate = 0;  // 0 Balanced (Auto), 1 Performance, 2 Quality (Fixed)
+    int video_sharpening = 0;  // 0 off, 1 on (GLES2 clarity sharpening filter for 1080p on 4K TVs)
     int audio = 1;       // index into kAudio
     int resolution = 0;  // 0 Auto, 1 720p, 2 1080p, 3 1080p HQ (Tizen), 4 1440p (modern TV only)
     int fps_mode = 0;    // 0 Auto, 1 60 fps, 2 30 fps
@@ -57,7 +64,7 @@ struct SettingsState {
     int text_scale = 0;     // 0 normal, 1 large (1.14x), 2 extra large (1.28x) UI text scale
     int prefer_ipv6 = 0;    // 0 off, 1 prefer IPv6 server candidates
     int local_coop = 0;     // 0 off: V2 aggregates all pads on slot 0; 1 on: legacy per-controller slots
-    int library_sort = 0;   // 0 Default, 1 A-Z, 2 Recently added, 3 Favorites first
+    int library_sort = 0;   // 0 Default, 1 A-Z, 2 Recently added, 3 Favorites first, 4 Owned first
     std::string region;     // preferred xCloud region name, empty = Auto
     std::string region_bypass = "off";  // stable code into kRegionBypassCodes
 

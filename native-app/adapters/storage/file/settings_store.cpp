@@ -98,6 +98,12 @@ void load_settings_text(const std::string &text, SettingsState &state) {
     std::string res = j.value("resolution", "auto");
     for (int i = 0; i < SettingsState::kBitrateCount; i++)
         if (SettingsState::kBitrates[i] == kbps) state.bitrate = i;
+    state.adaptive_bitrate = 0;
+    if (auto it = j.find("adaptive_bitrate"); it != j.end() && it->is_string()) {
+        const std::string abr = it->get<std::string>();
+        for (int i = 0; i < SettingsState::kAdaptiveBitrateCount; i++)
+            if (abr == SettingsState::kAdaptiveBitrateCodes[i]) state.adaptive_bitrate = i;
+    }
     for (int i = 0; i < SettingsState::kAudioCount; i++)
         if (SettingsState::kAudio[i] == ms) state.audio = i;
     state.resolution = 0;
@@ -135,6 +141,7 @@ void load_settings_text(const std::string &text, SettingsState &state) {
         return 0;
     };
     state.high_contrast = read_toggle_or_int("high_contrast");
+    state.video_sharpening = read_toggle_or_int("video_sharpening");
     state.text_scale = read_text_scale(j);
     state.prefer_ipv6 = j.value("prefer_ipv6", false) ? 1 : 0;
     state.local_coop = j.value("local_coop", false) ? 1 : 0;
@@ -148,6 +155,8 @@ void load_settings_text(const std::string &text, SettingsState &state) {
 
 std::string save_settings_text(const SettingsState &state) {
     return json{{"max_kbps", SettingsState::kBitrates[std::clamp(state.bitrate, 0, SettingsState::kBitrateCount - 1)]},
+                {"adaptive_bitrate", SettingsState::kAdaptiveBitrateCodes[std::clamp(state.adaptive_bitrate, 0, SettingsState::kAdaptiveBitrateCount - 1)]},
+                {"video_sharpening", state.video_sharpening != 0},
                 {"audio_buffer_ms", SettingsState::kAudio[std::clamp(state.audio, 0, SettingsState::kAudioCount - 1)]},
                 {"resolution", SettingsState::kResolutionCodes[std::clamp(state.resolution, 0, SettingsState::kResolutionCount - 1)]},
                 {"fps", state.fps_mode == 1 ? "60" : state.fps_mode == 2 ? "30" : "auto"},

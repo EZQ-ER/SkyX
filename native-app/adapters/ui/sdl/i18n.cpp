@@ -812,6 +812,7 @@ const ExtraRow kExtraRows[] = {
         {"Sort: A-Z", {"Sorteren: A-Z", "Sırala: A-Z", "Trier : A-Z", "Sortieren: A-Z", "Ordenar: A-Z", "Ordina: A-Z", "Ordenar: A-Z", "Sortuj: A-Z", "Ταξινόμηση: Α-Ω"}},
         {"Sort: Recently added", {"Sorteren: Onlangs toegevoegd", "Sırala: Son eklenenler", "Trier : Ajoutés récemment", "Sortieren: Kürzlich hinzugefügt", "Ordenar: Recién añadidos", "Ordina: Aggiunti di recente", "Ordenar: Recentes", "Sortuj: Ostatnio dodane", "Ταξινόμηση: Πρόσφατα"}},
         {"Sort: Favorites first", {"Sorteren: Favorieten eerst", "Sırala: Önce favoriler", "Trier : Favoris d'abord", "Sortieren: Favoriten zuerst", "Ordenar: Favoritos primero", "Ordina: Prima i preferiti", "Ordenar: Favoritos primeiro", "Sortuj: Najpierw ulubione", "Ταξινόμηση: Αγαπημένα πρώτα"}},
+        {"Sort: Owned first", {"Sorteren: In bezit eerst", "Sırala: Önce sahip olunanlar", "Trier : Possédés d'abord", "Sortieren: Im Besitz zuerst", "Ordenar: En propiedad primero", "Ordina: Prima i posseduti", "Ordenar: Possuídos primeiro", "Sortuj: Najpierw posiadane", "Ταξινόμηση: Όσα έχω πρώτα"}},
         {"No favorite games yet", {"Nog geen favoriete games", "Henüz favori oyun yok", "Aucun jeu favori pour l'instant", "Noch keine Lieblingsspiele", "Aún no hay juegos favoritos", "Nessun gioco preferito", "Ainda sem jogos favoritos", "Brak ulubionych gier", "Δεν υπάρχουν ακόμα αγαπημένα"}},
         {"Open any game and select Favorite to pin it here.", {"Open een game en selecteer Favoriet om deze hier vast te zetten.", "Buraya sabitlemek için herhangi bir oyunu açıp Favori'yi seçin.", "Ouvrez un jeu et sélectionnez Favori pour l'épingler ici.", "Öffne ein Spiel und wähle Favorit, um es hier anzuheften.", "Abre cualquier juego y selecciona Favorito para fijarlo aquí.", "Apri un gioco e seleziona Preferito per fissarlo qui.", "Abra qualquer jogo e selecione Favorito para o fixar aqui.", "Otwórz dowolną grę i wybierz Ulubione, aby ją tu przypiąć.", "Ανοίξτε ένα παιχνίδι και επιλέξτε «Αγαπημένο» για να το καρφιτσώσετε εδώ."}},
         {"Switch account", {"Van account wisselen", "Hesap değiştir", "Changer de compte", "Konto wechseln", "Cambiar de cuenta", "Cambia account", "Mudar de conta", "Przełącz konto", "Αλλαγή λογαριασμού"}},
@@ -828,6 +829,25 @@ const ExtraRow kExtraRows[] = {
         {"Hold View + Menu for Guide", {"Houd View + Menu ingedrukt voor Gids", "Kılavuz için View + Menu basılı tutun", "Maintenez View + Menu pour le Guide", "View + Menü für Guide halten", "Mantén View + Menú para la Guía", "Tieni premuto View + Menu per la Guida", "Mantenha View + Menu para o Guia", "Przytrzymaj View + Menu dla Przewodnika", "Κρατήστε View + Menu για τον Οδηγό"}},
         {"Auto and Higher quality negotiate H.264 High or Main on modern hardware with Baseline fallback. Compatibility forces Baseline.", {"Automatisch en Hogere kwaliteit gebruiken H.264 High of Main op moderne hardware met Baseline als terugval. Compatibiliteit dwingt Baseline af.", "Otomatik ve Daha yüksek kalite, modern donanımda Baseline yedeği ile H.264 High veya Main seçer. Uyumluluk Baseline zorlar.", "Auto et Qualité supérieure négocient H.264 High ou Main sur le matériel moderne avec repli Baseline. Compatibilité force Baseline.", "Automatisch und Höhere Qualität handeln H.264 High oder Main auf moderner Hardware mit Baseline-Fallback aus. Kompatibilität erzwingt Baseline.", "Automático y Mayor calidad negocian H.264 High o Main en hardware moderno con respaldo Baseline. Compatibilidad fuerza Baseline.", "Automatico e Qualità superiore negoziano H.264 High o Main su hardware moderno con fallback Baseline. Compatibilità forza Baseline.", "Automático e Maior qualidade negociam H.264 High ou Main em hardware moderno com recurso a Baseline. Compatibilidade força Baseline.", "Automatycznie i Wyższa jakość negocjują H.264 High lub Main na nowoczesnym sprzęcie z zapasowym Baseline. Zgodność wymusza Baseline.", "Τα Αυτόματα και Υψηλότερη ποιότητα διαπραγματεύονται H.264 High ή Main σε σύγχρονο υλικό, με εφεδρικό το Baseline. Η Συμβατότητα επιβάλλει Baseline."}},
 };
+
+const std::unordered_map<std::string, Table> &cjk_hindi_tables() {
+    struct Row {
+        const char *key;
+        const char *values[2];
+    };
+    static const Row kRows[] = {
+#include "adapters/ui/sdl/i18n_zh_hi.inc"
+    };
+    static const std::unordered_map<std::string, Table> kTables = [] {
+        std::unordered_map<std::string, Table> out;
+        for (const auto &row : kRows) {
+            out["zh"][row.key] = row.values[0];
+            out["hi"][row.key] = row.values[1];
+        }
+        return out;
+    }();
+    return kTables;
+}
 
 const std::unordered_map<std::string, Table> &extra_tables() {
     static const std::unordered_map<std::string, Table> kTables = [] {
@@ -848,7 +868,7 @@ std::atomic<const char *> g_language{"en"};
 }  // namespace
 
 void set_language(const std::string &language_tag) {
-    static const char *const kCodes[] = {"nl", "tr", "fr", "de", "es", "it", "pt", "pl", "el"};
+    static const char *const kCodes[] = {"nl", "tr", "fr", "de", "es", "it", "pt", "pl", "el", "zh", "hi"};
     std::string p = lower_prefix(language_tag);
     for (const char *code : kCodes) {
         if (p == code) {
@@ -865,6 +885,11 @@ const char *tr(const char *english) {
     if (!english) return "";
     const char *lang = g_language.load();
     if (!lang || std::strcmp(lang, "en") == 0) return english;
+    const auto &zh_hi = cjk_hindi_tables();
+    if (auto zit = zh_hi.find(lang); zit != zh_hi.end()) {
+        auto row = zit->second.find(english);
+        return row != zit->second.end() ? row->second.c_str() : english;
+    }
     const auto &all = tables();
     auto lit = all.find(lang);
     if (lit == all.end()) return english;

@@ -1,3 +1,4 @@
+#include "kestrell/kestrell_egg.hpp"
 #include <ctime>
 
 #include "app/tv/tv_app.hpp"
@@ -47,6 +48,7 @@ void App::draw(App::Screen screen, double t) {
         const bool coop = settings_.local_coop != 0;
         const bool coop_pending = stream_live_.load(std::memory_order_acquire) && (coop != stream_local_coop_);
         const int hud_mode = std::clamp(settings_.hud, 0, Settings::kHudModeCount - 1);
+        const bool sharpening_on = settings_.video_sharpening != 0;
         int menu_tab = 0;
         int remaining_s = 0;
         screens::SocialListView social_copy;
@@ -68,6 +70,7 @@ void App::draw(App::Screen screen, double t) {
                              drawn_menu_coop_ != coop ||
                              drawn_menu_coop_pending_ != coop_pending ||
                              drawn_menu_hud_mode_ != hud_mode ||
+                             drawn_menu_sharpening_ != sharpening_on ||
                              drawn_menu_title_ != stream_desc_ || drawn_menu_cloud_ != stream_kind_cloud_ ||
                              drawn_menu_confirm_ != stream_confirm_ ||
                              drawn_menu_confirm_focus_ != stream_dialog_focus_ ||
@@ -86,7 +89,7 @@ void App::draw(App::Screen screen, double t) {
             ui_.begin_frame();
             screens::stream_menu(ui_, menu_focus_, coop, coop_pending, stream_desc_, stream_kind_cloud_,
                                  stream_confirm_, stream_dialog_focus_, remaining_s, menu_tab, &social_copy,
-                                 has_running_ach ? &running_ach : nullptr, hud_mode);
+                                 has_running_ach ? &running_ach : nullptr, hud_mode, sharpening_on);
             screens::preview_watermark(ui_);
             capture_pending_ui_screenshot(screen);
             SDL_RenderPresent(ui_.renderer());
@@ -95,6 +98,7 @@ void App::draw(App::Screen screen, double t) {
             drawn_menu_coop_ = coop;
             drawn_menu_coop_pending_ = coop_pending;
             drawn_menu_hud_mode_ = hud_mode;
+            drawn_menu_sharpening_ = sharpening_on;
             drawn_menu_title_ = stream_desc_;
             drawn_menu_cloud_ = stream_kind_cloud_;
             drawn_menu_confirm_ = stream_confirm_;
@@ -496,6 +500,14 @@ void App::draw(App::Screen screen, double t) {
         (screen == Screen::Home || screen == Screen::Library || screen == Screen::Consoles ||
          screen == Screen::GameDetail || screen == Screen::Settings || screen == Screen::Pair))
         screens::pip_overlay(ui_, pip_title, pip_live, pip_paused);
+    if (screen == Screen::Settings) {
+        int64_t opened = 0;
+        {
+            std::lock_guard<std::mutex> egg_lock(m_);
+            opened = egg_opened_ms_;
+        }
+        if (opened != 0) screens::kestrell_egg(ui_, static_cast<float>(clock_.monotonic_ms() - opened) / 1000.0f);
+    }
     if (screen != Screen::BootIntro && !toast_messages.empty()) screens::toast_overlay(ui_, toast_messages, pip_active);
     if (screen != Screen::BootIntro) screens::preview_watermark(ui_);
     capture_pending_ui_screenshot(screen);

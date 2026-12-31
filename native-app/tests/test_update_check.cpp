@@ -700,7 +700,7 @@ static void test_update_translations() {
         "United States",
     };
     static const char *const codes[] = {"en-US", "nl-NL", "tr-TR", "fr-FR", "de-DE",
-                                        "es-ES", "it-IT", "pt-PT", "pl-PL", "el-GR"};
+                                        "es-ES", "it-IT", "pt-PT", "pl-PL", "el-GR", "zh-CN", "hi-IN"};
     for (const char *code : codes) {
         i18n::set_language(code);
         for (const char *key : keys) {

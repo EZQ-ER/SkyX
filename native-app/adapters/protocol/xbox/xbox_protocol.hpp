@@ -60,11 +60,13 @@ std::string make_modern_client_session_id();
 std::string make_user_requested_resolution_update_message(const std::string &resolution_alias);
 
 // H.264 Annex B access-unit inspection: IDR must be NAL type 5 (SPS type 7 alone is not a
-// keyframe); SPS parsing reports coded dimensions when present.
+// keyframe); SPS parsing reports coded dimensions, profile_idc and level_idc when present.
 struct H264AccessUnitInfo {
     bool has_idr = false;
     uint32_t width = 0;
     uint32_t height = 0;
+    uint8_t profile_idc = 0;
+    uint8_t level_idc = 0;
 };
 H264AccessUnitInfo inspect_h264_access_unit(const uint8_t *data, size_t size);
 

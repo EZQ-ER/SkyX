@@ -195,6 +195,9 @@ public class SkyXActivity extends SDLActivity {
         String[] assets = new String[] {
             "ca-certificates.crt",
             "fonts/DejaVuSans.ttf",
+            "fonts/NotoSansDevanagari-Regular.ttf",
+            "fonts/NotoSansDevanagari-Bold.ttf",
+            "fonts/DroidSansFallbackFull.ttf",
             "logo.png"
         };
 

@@ -107,7 +107,7 @@ public:
     static constexpr int64_t kAckRttSpikeThresholdUs = 250000;     // 250 ms ack RTT
 
     static constexpr size_t kRecentAcks = 15;
-    static constexpr int64_t kRecentAckMaxAgeUs = 60000000;  // older samples say nothing about now
+    static constexpr int64_t kRecentAckMaxAgeUs = 5000000;  // older samples say nothing about now
 
     // Median send -> server-acknowledgement time of the latest input reports, or -1 with no
     // sample from the last minute. A median ignores one-off spikes and retransmits.
@@ -116,9 +116,15 @@ public:
         size_t n = 0;
         for (size_t i = 0; i < ack_sample_count_; i++)
             if (now_us - ack_samples_[i].at_us <= kRecentAckMaxAgeUs) values[n++] = ack_samples_[i].rtt_us;
-        if (n == 0) return -1;
+        // An overdue report must raise the reading instead of leaving it frozen at the last good value.
+        int64_t overdue = -1;
+        if (pending_count_ > 0) {
+            const int64_t sent = pending_at(0).first_sent_us;
+            if (sent > 0 && now_us - sent >= kAckRttSpikeThresholdUs) overdue = now_us - sent;
+        }
+        if (n == 0) return overdue;
         std::sort(values, values + n);
-        return values[n / 2];
+        return std::max(values[n / 2], overdue);
     }
 
     struct Stats {

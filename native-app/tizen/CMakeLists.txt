@@ -30,6 +30,9 @@ target_link_options(xcloud-tizen PRIVATE
     "SHELL:--pre-js ${PROJECT_SOURCE_DIR}/tizen/tizen_runtime.js")
 
 # Tizen runtime assets are preloaded into the Emscripten virtual filesystem.
+target_link_options(xcloud-tizen PRIVATE "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/NotoSansDevanagari-Regular.ttf@/fonts/NotoSansDevanagari-Regular.ttf")
+target_link_options(xcloud-tizen PRIVATE "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/NotoSansDevanagari-Bold.ttf@/fonts/NotoSansDevanagari-Bold.ttf")
+target_link_options(xcloud-tizen PRIVATE "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/DroidSansFallbackFull.ttf@/fonts/DroidSansFallbackFull.ttf")
 if (XC_TIZEN_FONT)
     target_link_options(xcloud-tizen PRIVATE "SHELL:--preload-file ${XC_TIZEN_FONT}@/fonts/DejaVuSans.ttf")
 endif()

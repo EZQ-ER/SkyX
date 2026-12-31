@@ -1,6 +1,8 @@
 // Pure UTF-8-aware text wrapping for wrapped UI copy, settings labels/values/help and dialogs.
 #pragma once
 
+#include <cstdint>
+
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -23,6 +25,22 @@ inline void trim_last_utf8_codepoint(std::string &s) {
     size_t pos = s.size() - 1;
     while (pos > 0 && (static_cast<unsigned char>(s[pos]) & 0xC0) == 0x80) --pos;
     s.erase(pos);
+}
+
+// True if the code point at pos is Han or full-width, which may break without a space.
+inline bool utf8_is_cjk_at(const std::string &s, size_t pos) {
+    if (utf8_first_codepoint_size(s, pos) != 3) return false;
+    const uint32_t cp = ((static_cast<unsigned char>(s[pos]) & 0x0Fu) << 12) |
+                        ((static_cast<unsigned char>(s[pos + 1]) & 0x3Fu) << 6) |
+                        (static_cast<unsigned char>(s[pos + 2]) & 0x3Fu);
+    return (cp >= 0x3000 && cp <= 0x9FFF) || (cp >= 0xFF00 && cp <= 0xFFEF);
+}
+
+// Punctuation that must not start a line.
+inline bool utf8_is_closing_punct_at(const std::string &s, size_t pos) {
+    for (const char *p : {"。", "，", "、", "？", "！", "：", "；", "）", "”", "’", "…"})
+        if (s.compare(pos, std::char_traits<char>::length(p), p) == 0) return true;
+    return false;
 }
 
 // Wraps text to lines no wider than max_w according to measure(candidate) in pixels.
@@ -56,14 +74,21 @@ std::vector<std::string> wrap_text_lines(const std::string &text, int max_w, Mea
         bool emitted_in_para = false;
         size_t i = 0;
         while (i < para.size()) {
+            const size_t before_spaces = i;
             while (i < para.size() && para[i] == ' ') ++i;
+            const bool spaced = i > before_spaces;
             size_t j = i;
-            while (j < para.size() && para[j] != ' ') ++j;
+            if (j < para.size() && utf8_is_cjk_at(para, j)) {
+                j += utf8_first_codepoint_size(para, j);
+                while (j < para.size() && utf8_is_closing_punct_at(para, j)) j += utf8_first_codepoint_size(para, j);
+            } else {
+                while (j < para.size() && para[j] != ' ' && !utf8_is_cjk_at(para, j)) ++j;
+            }
             if (j == i) break;
             std::string word = para.substr(i, j - i);
             i = j;
             while (!word.empty()) {
-                std::string cand = line.empty() ? word : line + " " + word;
+                std::string cand = line.empty() ? word : line + (spaced ? " " : "") + word;
                 if (measure(cand) <= max_w) {
                     line = std::move(cand);
                     word.clear();

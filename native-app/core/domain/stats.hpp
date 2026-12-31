@@ -88,6 +88,7 @@ struct FeedTimingStats {
     uint64_t calls = 0;
     uint64_t slow_calls = 0;
     int64_t last_us = -1;
+    int64_t avg_us = -1;
     int64_t max_us = 0;
 };
 

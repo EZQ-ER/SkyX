@@ -53,8 +53,10 @@ fi
 if [[ -n "${XC_PREVIEW_LABEL:-}" ]]; then
     preview_define+=(-DXC_PREVIEW_LABEL="\"$XC_PREVIEW_LABEL\"")
 fi
+hb="$tmp/harfbuzz.o"
+$cxx -std=c++17 -O2 -c "$here/third_party/harfbuzz/src/harfbuzz.cc" -o "$hb"
 $cxx -std=c++17 -O2 -Wall -Wextra "${version_define[@]}" "${preview_define[@]}" \
-    -I "$here" -I "$here/core" -isystem "$here/third_party/stb" -isystem "$here/third_party/qrcodegen/c" \
+    -I "$here" -I "$here/core" -isystem "$here/third_party/stb" -isystem "$here/third_party/harfbuzz/src" -isystem "$here/third_party/qrcodegen/c" \
     "$here/app/preview/ui_preview.cpp" \
     "$here/adapters/ui/sdl/screens.cpp" \
     "$here/adapters/ui/sdl/screens_boot.cpp" \
@@ -68,13 +70,14 @@ $cxx -std=c++17 -O2 -Wall -Wextra "${version_define[@]}" "${preview_define[@]}" 
     "$here/adapters/ui/sdl/screens_overlays.cpp" \
     "$here/adapters/ui/sdl/screens_signin.cpp" \
     "$here/adapters/ui/sdl/ui.cpp" \
+    "$here/kestrell/kestrell_egg.cpp" \
     "$here/adapters/ui/sdl/brand_logo_data.cpp" \
     "$here/adapters/ui/sdl/boot_art_data.cpp" \
     "$here/adapters/ui/sdl/controller_art_data.cpp" \
     "$here/adapters/ui/sdl/fluent_icons_data.cpp" \
     "$here/adapters/ui/sdl/i18n.cpp" \
     "$here/core/application/update_check.cpp" \
-    "$qr" $cflags -o "$bin" $libs
+    "$qr" "$hb" $cflags -o "$bin" $libs
 
 args=("$fonts" "$out/1080" "$avatar" "$logo" "$art" "$here/webos/app/logo.png")
 "$bin" "${args[@]}" | tee "$out/1080.log"

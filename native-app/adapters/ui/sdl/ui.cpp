@@ -26,6 +26,8 @@
 #define STBI_ONLY_PNG
 #define STBI_NO_STDIO
 #include "stb_image.h"
+#include <hb.h>
+#include <hb-ot.h>
 
 extern "C" {
 #include "qrcodegen.h"
@@ -69,6 +71,17 @@ uint32_t next_cp(const std::string &s, size_t &i) {
     }
     return cp;
 }
+
+// Devanagari needs real shaping (matra reordering, conjuncts, mark positioning).
+bool is_devanagari(uint32_t cp) {
+    return (cp >= 0x900 && cp <= 0x97F) || (cp >= 0xA8E0 && cp <= 0xA8FF) || cp == 0x200C || cp == 0x200D;
+}
+
+// Han, CJK punctuation and full-width forms.
+bool is_cjk(uint32_t cp) {
+    return (cp >= 0x2E80 && cp <= 0x9FFF) || (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFF00 && cp <= 0xFFEF) ||
+           (cp >= 0x20000 && cp <= 0x3FFFF);
+}
 }  // namespace
 
 class Font {
@@ -81,6 +94,12 @@ public:
                             stbtt_GetFontOffsetForIndex(reinterpret_cast<const unsigned char *>(data_.data()), 0)))
             throw std::runtime_error("bad font " + path);
     }
+
+    ~Font() {
+        if (hb_) hb_font_destroy(hb_);
+    }
+    Font(const Font &) = delete;
+    Font &operator=(const Font &) = delete;
 
     struct Bitmap {
         int w = 0, h = 0;
@@ -106,29 +125,66 @@ public:
         struct Placed {
             const Font *face;
             int glyph;
-            float x, scale;
+            float x, y, scale;
         };
         std::vector<Placed> glyphs;
         float pen = 0;
         int prev = 0;
         const Font *prev_face = nullptr;
+        // Scripts from a bundled face are sized by em, so they match the surrounding text.
+        const float em = scale / stbtt_ScaleForMappingEmToPixels(&info_, 1.0f);
         for (size_t i = 0; i < s.size();) {
+            const size_t start = i;
             const int cp = static_cast<int>(next_cp(s, i));
+            if (devanagari_ && is_devanagari(static_cast<uint32_t>(cp))) {
+                size_t end = i;
+                while (end < s.size()) {
+                    size_t next = end;
+                    if (!is_devanagari(next_cp(s, next))) break;
+                    end = next;
+                }
+                i = end;
+                const float ds = stbtt_ScaleForMappingEmToPixels(&devanagari_->info_, em);
+                hb_buffer_t *buf = hb_buffer_create();
+                hb_buffer_add_utf8(buf, s.data(), static_cast<int>(s.size()), static_cast<unsigned>(start),
+                                   static_cast<int>(end - start));
+                hb_buffer_set_direction(buf, HB_DIRECTION_LTR);
+                hb_buffer_set_script(buf, HB_SCRIPT_DEVANAGARI);
+                hb_buffer_set_language(buf, hb_language_from_string("hi", -1));
+                hb_shape(devanagari_->shaper(), buf, nullptr, 0);
+                unsigned n = 0;
+                const hb_glyph_info_t *gi = hb_buffer_get_glyph_infos(buf, &n);
+                const hb_glyph_position_t *gp = hb_buffer_get_glyph_positions(buf, &n);
+                for (unsigned k = 0; k < n; k++) {
+                    glyphs.push_back({devanagari_, static_cast<int>(gi[k].codepoint), pen + gp[k].x_offset * ds,
+                                      -gp[k].y_offset * ds, ds});
+                    pen += gp[k].x_advance * ds;
+                }
+                hb_buffer_destroy(buf);
+                pen += tracking_px;  // once per run: tracking would tear clusters apart
+                prev = 0;
+                prev_face = nullptr;
+                continue;
+            }
             const Font *face = this;
             int g = stbtt_FindGlyphIndex(&info_, cp);
             // TV UI fonts may lack Greek or draw it as boxes, so Greek always uses the bundled font.
             const bool greek = (cp >= 0x370 && cp <= 0x3FF) || (cp >= 0x1F00 && cp <= 0x1FFF);
-            if (fallback_ && (greek || g == 0)) {
+            if (cjk_ && is_cjk(static_cast<uint32_t>(cp)) && stbtt_FindGlyphIndex(&cjk_->info_, cp) != 0) {
+                face = cjk_;
+                g = stbtt_FindGlyphIndex(&cjk_->info_, cp);
+            } else if (fallback_ && (greek || g == 0)) {
                 const int other = stbtt_FindGlyphIndex(&fallback_->info_, cp);
                 if (other != 0) {
                     face = fallback_;
                     g = other;
                 }
             }
-            const float s_face =
-                face == this ? scale : stbtt_ScaleForPixelHeight(&face->info_, static_cast<float>(size));
+            const float s_face = face == this   ? scale
+                                 : face == cjk_ ? stbtt_ScaleForMappingEmToPixels(&face->info_, em)
+                                                : stbtt_ScaleForPixelHeight(&face->info_, static_cast<float>(size));
             if (prev && face == prev_face) pen += s_face * stbtt_GetGlyphKernAdvance(&face->info_, prev, g);
-            glyphs.push_back({face, g, pen, s_face});
+            glyphs.push_back({face, g, pen, 0.0f, s_face});
             int adv, lsb;
             stbtt_GetGlyphHMetrics(&face->info_, g, &adv, &lsb);
             pen += adv * s_face + tracking_px;
@@ -138,8 +194,15 @@ public:
         bm.w = static_cast<int>(std::ceil(pen)) + 2;
         if (measure_only) return bm;
 
+        // Bundled scripts can reach below the primary face's descender.
+        for (const auto &p : glyphs) {
+            int x0, y0, x1, y1;
+            stbtt_GetGlyphBitmapBox(&p.face->info_, p.glyph, p.scale, p.scale, &x0, &y0, &x1, &y1);
+            bm.h = std::max(bm.h, base + static_cast<int>(std::ceil(p.y)) + y1 + 1);
+        }
+
         bm.alpha.assign(static_cast<size_t>(bm.w) * bm.h, 0);
-        for (const auto &[face, g, x, gs] : glyphs) {
+        for (const auto &[face, g, x, y, gs] : glyphs) {
             int x0, y0, x1, y1;
             float shift = x - std::floor(x);
             stbtt_GetGlyphBitmapBoxSubpixel(&face->info_, g, gs, gs, shift, 0, &x0, &y0, &x1, &y1);
@@ -147,7 +210,7 @@ public:
             if (gw <= 0 || gh <= 0) continue;
             std::vector<uint8_t> tmp(static_cast<size_t>(gw) * gh);
             stbtt_MakeGlyphBitmapSubpixel(&face->info_, tmp.data(), gw, gh, gw, gs, gs, shift, 0, g);
-            int ox = static_cast<int>(std::floor(x)) + x0 + 1, oy = base + y0;
+            int ox = static_cast<int>(std::floor(x)) + x0 + 1, oy = base + static_cast<int>(std::lround(y)) + y0;
             for (int yy = 0; yy < gh; yy++) {
                 int ty = oy + yy;
                 if (ty < 0 || ty >= bm.h) continue;
@@ -163,9 +226,29 @@ public:
     }
 
     void set_fallback(const Font *f) { fallback_ = f; }
+    void set_scripts(const Font *devanagari, const Font *cjk) {
+        devanagari_ = devanagari;
+        cjk_ = cjk;
+    }
 
 private:
+    hb_font_t *shaper() const {
+        if (!hb_) {
+            hb_blob_t *blob = hb_blob_create(data_.data(), static_cast<unsigned>(data_.size()),
+                                             HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+            hb_face_t *face = hb_face_create(blob, 0);
+            hb_blob_destroy(blob);
+            hb_ = hb_font_create(face);
+            hb_face_destroy(face);
+            hb_ot_font_set_funcs(hb_);
+        }
+        return hb_;
+    }
+
     const Font *fallback_ = nullptr;
+    const Font *devanagari_ = nullptr;
+    const Font *cjk_ = nullptr;
+    mutable hb_font_t *hb_ = nullptr;
     std::string data_;
     stbtt_fontinfo info_{};
 };
@@ -194,6 +277,13 @@ Ui::Ui(SDL_Renderer *renderer, const std::vector<std::string> &font_dirs) : ren_
                   "LiberationSans-Bold.ttf", "DroidSans-Bold.ttf", "DejaVuSans-Bold.ttf"});
     fallback_regular_ = load({"DejaVuSans.ttf"});
     fallback_bold_ = load({"DejaVuSans-Bold.ttf"});
+    devanagari_regular_ = load({"NotoSansDevanagari-Regular.ttf"});
+    devanagari_bold_ = load({"NotoSansDevanagari-Bold.ttf"});
+    cjk_ = load({"DroidSansFallbackFull.ttf"});
+    regular_->set_scripts(devanagari_regular_.get(), cjk_.get());
+    if (light_) light_->set_scripts(devanagari_regular_.get(), cjk_.get());
+    if (bold_)
+        bold_->set_scripts(devanagari_bold_ ? devanagari_bold_.get() : devanagari_regular_.get(), cjk_.get());
     regular_->set_fallback(fallback_regular_.get());
     if (light_) light_->set_fallback(fallback_regular_.get());
     if (bold_) bold_->set_fallback(fallback_bold_ ? fallback_bold_.get() : fallback_regular_.get());

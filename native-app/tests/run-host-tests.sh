@@ -115,6 +115,11 @@ compile catalog -I . -I core -pthread \
     core/application/catalog_use_case.cpp
 compile webos-ca-bundle -I . -I core \
     tests/test_webos_ca_bundle.cpp
+compile webos-output-modules -I . -I core \
+    tests/test_webos_output_modules.cpp
+compile android-audio-ring -I . -I core \
+    tests/test_android_audio_ring.cpp \
+    android/adapters/android_audio_ring.cpp
 compile auth -I . -I core -pthread \
     -I third_party/libdatachannel/deps/json/include \
     tests/test_auth.cpp \
@@ -199,6 +204,8 @@ run_test webos-release
 run_test webos-luna
 run_test catalog
 run_test webos-ca-bundle
+run_test webos-output-modules
+run_test android-audio-ring
 run_test tizen
 run_test android
 run_test input

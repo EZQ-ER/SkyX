@@ -13,6 +13,7 @@ enum class StreamMenuAction : uint8_t {
     BrowsePip,
     PerformanceOverlay,
     LocalCoop,
+    VideoSharpening,
     RestartConsole,
     QuitApp,
 };
@@ -31,6 +32,7 @@ inline constexpr StreamMenuRowSpec kCloudStreamMenuRows[] = {
     {StreamMenuAction::BrowsePip, "menu:pip", "Browse while playing", false},
     {StreamMenuAction::PerformanceOverlay, "menu:performance_overlay", "Performance overlay", false},
     {StreamMenuAction::LocalCoop, "menu:local_coop", "Local co-op", false},
+    {StreamMenuAction::VideoSharpening, "menu:video_sharpening", "Video sharpening", false},
     {StreamMenuAction::QuitApp, "menu:quit_app", "Quit app", true},
 };
 
@@ -41,6 +43,7 @@ inline constexpr StreamMenuRowSpec kRemoteStreamMenuRows[] = {
     {StreamMenuAction::BrowsePip, "menu:pip", "Browse while playing", false},
     {StreamMenuAction::PerformanceOverlay, "menu:performance_overlay", "Performance overlay", false},
     {StreamMenuAction::LocalCoop, "menu:local_coop", "Local co-op", false},
+    {StreamMenuAction::VideoSharpening, "menu:video_sharpening", "Video sharpening", false},
     {StreamMenuAction::RestartConsole, "menu:restart_console", "Restart Xbox", false},
     {StreamMenuAction::QuitApp, "menu:quit_app", "Quit app", true},
 };

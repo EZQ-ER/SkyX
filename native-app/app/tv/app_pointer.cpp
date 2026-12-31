@@ -472,6 +472,11 @@ void App::dispatch_pointer(int hit_id) {
                 }
                 return;
             }
+            if (egg_opened_ms_ != 0) {
+                if (clock_.monotonic_ms() - egg_opened_ms_ > kestrell::kEggCloseGuardMs) egg_opened_ms_ = 0;
+                mark_ui_dirty();
+                return;
+            }
             if (hit_id == kSettingClose) {
                 settings_editing_ = false;
                 settings_.save(storage_);

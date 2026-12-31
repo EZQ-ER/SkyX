@@ -15,6 +15,7 @@
 #include <thread>
 #include <utility>
 
+#include "android/adapters/android_aaudio_sink.hpp"
 #include "adapters/media/timing/feed_timing.hpp"
 #include "android/adapters/mediacodec_media_sink_policy.hpp"
 #include "core/ports/media_ports.hpp"
@@ -70,6 +71,7 @@ private:
 
     ports::AudioDecoderPort &audio_;
     int api_level_ = 21;
+    AndroidAAudioSink aaudio_;
 
     mutable std::mutex policy_mutex_;
     MediaCodecSinkPolicy policy_;

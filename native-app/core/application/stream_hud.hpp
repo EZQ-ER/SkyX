@@ -128,7 +128,8 @@ inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_
         const uint32_t ping = stats.input_rtt_ms_valid() ? stats.input_rtt_ms() : stats.rtt_ms;
         const HudSeverity sev = ping <= 60 ? HudSeverity::Healthy
                                            : (ping <= 120 ? HudSeverity::Warning : HudSeverity::Critical);
-        view.primary.push_back({"PING", std::to_string(ping) + " ms", sev});
+        // Different measurements get different labels: PING is input to server ack, NET is SCTP SRTT.
+        view.primary.push_back({stats.input_rtt_ms_valid() ? "PING" : "NET", std::to_string(ping) + " ms", sev});
     } else {
         view.primary.push_back({"PING", "--", HudSeverity::Neutral});
     }
@@ -165,15 +166,15 @@ inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_
 
     if (view.mode < 2) return view;
 
-    // Detailed row 2: DT, JITTER, CODEC, REGION / BACKEND.
-    if (stats.video_feed.last_us >= 0) {
-        const uint64_t tenths_u64 = static_cast<uint64_t>((stats.video_feed.last_us + 50) / 100);
+    // Detailed row 2: FEED, JITTER, CODEC, REGION / BACKEND.
+    if (stats.video_feed.avg_us >= 0) {
+        const uint64_t tenths_u64 = static_cast<uint64_t>((stats.video_feed.avg_us + 50) / 100);
         const uint32_t tenths = static_cast<uint32_t>(std::min<uint64_t>(tenths_u64, 99999));
         const HudSeverity sev = tenths < 160 ? HudSeverity::Healthy
                                              : (tenths < 330 ? HudSeverity::Warning : HudSeverity::Critical);
-        view.secondary.push_back({"DT", fixed1(tenths) + " ms", sev});
+        view.secondary.push_back({"FEED", fixed1(tenths) + " ms", sev});
     } else {
-        view.secondary.push_back({"DT", "--", HudSeverity::Neutral});
+        view.secondary.push_back({"FEED", "--", HudSeverity::Neutral});
     }
 
     if (w.arrival_packets > 0) {

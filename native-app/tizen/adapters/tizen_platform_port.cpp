@@ -33,7 +33,10 @@ TizenPlatformPort::TizenPlatformPort() {
         stringToUTF8(String(value), $0, $1);
     }, version, static_cast<int>(sizeof version));
     release_ = version;
-    caps_ = parse_tizen_capabilities(release_);
+    TizenVersion parsed;
+    if (!parse_tizen_version(release_, parsed)) parsed = TizenVersion{5, 5};
+    supports_1440p_emss_ = tizen_supports_1440p_emss(parsed);
+    caps_ = tizen_capabilities(parsed);
 }
 
 bool TizenPlatformPort::open_url(const std::string &url) {

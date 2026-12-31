@@ -861,6 +861,8 @@ static void test_localization_selector_and_fallback() {
         {"pt-PT", {"Áudio e vídeo", "Transmissão", "Entrada", "Conta"}},
         {"pl-PL", {"Audio i wideo", "Transmisja", "Wejście", "Konto"}},
         {"el-GR", {"Ήχος και βίντεο", "Μετάδοση", "Είσοδος", "Λογαριασμός"}},
+        {"zh-CN", {"音频和视频", "串流", "输入设备", "帐户"}},
+        {"hi-IN", {"ऑडियो और वीडियो", "स्ट्रीमिंग", "इनपुट", "खाता"}},
     };
     CHECK_EQ(sizeof(category_expectations) / sizeof(category_expectations[0]),
              static_cast<size_t>(SettingsState::kLocaleCount - 1));
@@ -2116,7 +2118,7 @@ static void test_stream_hud_formatting_and_frame_deadline() {
     stats.window.arrival_packets = 500;
     stats.window.loss_permille = 2;  // 0.2%
     stats.window.jitter_ms = 3;
-    stats.video_feed.last_us = 3400;
+    stats.video_feed.avg_us = 3400;
     stats.video_codec = "H.264 Main L4.2";
     stats.region = "weu";
     stats.backend = "ndl-webos5";
@@ -2134,7 +2136,7 @@ static void test_stream_hud_formatting_and_frame_deadline() {
     CHECK(compact.secondary.empty());
     CHECK_EQ(compact.primary[0].value, std::string("1080p 60 fps"));
     CHECK(compact.primary[0].severity == HudSeverity::Healthy);
-    CHECK_EQ(compact.primary[1].label, std::string("PING"));
+    CHECK_EQ(compact.primary[1].label, std::string("NET"));
     CHECK_EQ(compact.primary[1].value, std::string("24 ms"));
     CHECK(compact.primary[1].severity == HudSeverity::Healthy);
     CHECK_EQ(compact.primary[2].label, std::string("BR"));
@@ -2171,7 +2173,7 @@ static void test_stream_hud_formatting_and_frame_deadline() {
     CHECK_EQ(detailed.mode, 2);
     CHECK_EQ(detailed.primary[2].value, std::string("14.8 Mbps"));
     CHECK_EQ(detailed.secondary.size(), 5u);
-    CHECK_EQ(detailed.secondary[0].label, std::string("DT"));
+    CHECK_EQ(detailed.secondary[0].label, std::string("FEED"));
     CHECK_EQ(detailed.secondary[0].value, std::string("3.4 ms"));
     CHECK(detailed.secondary[0].severity == HudSeverity::Healthy);
     CHECK_EQ(detailed.secondary[1].label, std::string("JITTER"));
@@ -2530,15 +2532,17 @@ static void test_guide_chord_and_stream_menu() {
     CHECK_EQ(chord.next_deadline_ms(), int64_t{6700});
     CHECK(chord.update(true, true, 6700));
 
-    // In-Stream Guide row contract & hit-test parity (Cloud = 7, Remote Play = 8).
-    CHECK_EQ(stream_menu_row_count(true), 7);
-    CHECK_EQ(stream_menu_row_count(false), 8);
+    // In-Stream Guide row contract & hit-test parity (Cloud = 8, Remote Play = 9).
+    CHECK_EQ(stream_menu_row_count(true), 8);
+    CHECK_EQ(stream_menu_row_count(false), 9);
     CHECK_EQ(stream_menu_row_index(true, StreamMenuAction::RestartStream), 1);
     CHECK_EQ(stream_menu_row_index(false, StreamMenuAction::RestartStream), 1);
+    CHECK_EQ(stream_menu_row_index(true, StreamMenuAction::VideoSharpening), 6);
+    CHECK_EQ(stream_menu_row_index(false, StreamMenuAction::VideoSharpening), 6);
     CHECK_EQ(stream_menu_row_index(true, StreamMenuAction::RestartConsole), -1);
-    CHECK_EQ(stream_menu_row_index(false, StreamMenuAction::RestartConsole), 6);
-    CHECK_EQ(stream_menu_row_index(true, StreamMenuAction::QuitApp), 6);
-    CHECK_EQ(stream_menu_row_index(false, StreamMenuAction::QuitApp), 7);
+    CHECK_EQ(stream_menu_row_index(false, StreamMenuAction::RestartConsole), 7);
+    CHECK_EQ(stream_menu_row_index(true, StreamMenuAction::QuitApp), 7);
+    CHECK_EQ(stream_menu_row_index(false, StreamMenuAction::QuitApp), 8);
 
     constexpr int kItemBase = 270;
     constexpr int kDockBase = 444;

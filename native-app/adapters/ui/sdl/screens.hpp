@@ -370,7 +370,8 @@ void stream_menu(ui::Ui &ui, int focus, bool local_coop_on,
                  bool local_coop_pending, const std::string &title = "", bool cloud = true,
                  int confirm_dialog = 0, int confirm_focus = 1, int remaining_playtime_seconds = 0,
                  int active_tab = guide_tab::kPrimary, const SocialListView *social = nullptr,
-                 const AchievementSummary *game_achievement = nullptr, int hud_mode = 0);
+                 const AchievementSummary *game_achievement = nullptr, int hud_mode = 0,
+                 bool video_sharpening_on = false);
 void stream_hint(ui::Ui &ui, const std::string &text);
 void cloud_time_pill(ui::Ui &ui, int remaining_playtime_seconds);
 void time_up_countdown(ui::Ui &ui, int ms_left);

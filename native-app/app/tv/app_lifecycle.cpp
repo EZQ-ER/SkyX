@@ -354,7 +354,7 @@ bool App::shell_animating_locked(Screen s, double t) const {
             return false;
         }
         case Screen::Settings:
-            return update_dialog_ == screens::update_dialog::kChecking;
+            return update_dialog_ == screens::update_dialog::kChecking || egg_opened_ms_ != 0;
         default:
             return false;
     }
@@ -1666,6 +1666,13 @@ void App::on_key(UiAction k) {
                             shell_events_.fetch_or(shell_event::kCoop, std::memory_order_acq_rel);
                             break;
                         }
+                        case StreamMenuAction::VideoSharpening:
+                            settings_.video_sharpening = settings_.video_sharpening ? 0 : 1;
+                            settings_.save(storage_);
+                            LOGI("video", "GLES2 video sharpening %s from stream menu",
+                                 settings_.video_sharpening ? "enabled" : "disabled");
+                            mark_stream_dirty();
+                            break;
                         case StreamMenuAction::RestartConsole:
                             stream_confirm_ = 3;
                             stream_dialog_focus_ = 1;

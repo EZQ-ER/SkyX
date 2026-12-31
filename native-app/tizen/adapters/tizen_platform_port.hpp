@@ -14,6 +14,7 @@ public:
     TizenPlatformPort();
 
     const std::string &release() const { return release_; }
+    bool supports_1440p_emss() const { return supports_1440p_emss_; }
     ports::PlatformCapabilities capabilities() const override { return caps_; }
     bool is_wifi() const override { return link_hint() == LinkHint::Wifi; }
     bool open_url(const std::string &url) override;
@@ -27,6 +28,7 @@ public:
 
 private:
     std::string release_;
+    bool supports_1440p_emss_ = false;
     ports::PlatformCapabilities caps_;
 };
 

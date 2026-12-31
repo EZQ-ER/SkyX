@@ -202,6 +202,7 @@ package_variant() {
 
     cp "$here/android/app/src/main/assets/logo.png" "$stage/assets/logo.png"
     cp "$font" "$stage/assets/fonts/DejaVuSans.ttf"
+    cp "$here"/assets/fonts/*.ttf "$stage/assets/fonts/"
     cp "$ca_bundle" "$stage/assets/ca-certificates.crt"
     cp "$here/THIRD_PARTY_NOTICES.md" "$stage/assets/THIRD_PARTY_NOTICES.md"
     cp "$here"/licenses/* "$stage/assets/licenses/"

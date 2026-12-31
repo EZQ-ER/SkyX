@@ -1,6 +1,8 @@
 // App-specific helpers and persisted settings shared by the TV shell TUs.
 #pragma once
 
+#include "kestrell/kestrell_build.hpp"
+
 #include <string>
 #include <thread>
 #include <vector>
@@ -146,6 +148,7 @@ struct Settings : SettingsState {
         out.push_back({"Text size", kTextScales[std::clamp(text_scale, 0, kTextScaleCount - 1)],
                        "Increases UI text size for easier reading from the couch.",
                        false, ui::Icon::Display, screens::kGroupAccount, std::clamp(text_scale, 0, kTextScaleCount - 1), kTextScaleCount});
+        out.push_back({"About", xs::kestrell::kBuild, "SkyX 2.0.0", true, ui::Icon::Info, screens::kGroupAccount, -1, 0});
         out.push_back({"Restore defaults", "Reset", "Reset all settings to their recommended values.", true, ui::Icon::Reset, screens::kGroupAccount, -1, 0});
         out.push_back({"Sign out", "Sign out", "Remove your Microsoft account from this TV.", true, ui::Icon::SignOut, screens::kGroupAccount, -1, 0});
         if (remote_custom)  // the mapping screen sits directly under its mode row

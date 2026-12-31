@@ -260,6 +260,13 @@ std::vector<Game> filter_games(const std::vector<Game> &games, const CatalogQuer
                 return default_less(a, b, recent_mode);
             });
             break;
+        case LibrarySort::OwnedFirst:
+            std::sort(selected.begin(), selected.end(), [&](const Game *a, const Game *b) {
+                if (a->entitlement.owned != b->entitlement.owned) return a->entitlement.owned;
+                if (a->entitlement.owned) return alpha_less(a, b);
+                return default_less(a, b, recent_mode);
+            });
+            break;
     }
     // While searching with the default order, best matches come first.
     if (sort == LibrarySort::Default && !normalize_search(q.text).empty())

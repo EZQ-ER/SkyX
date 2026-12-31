@@ -50,9 +50,12 @@ static void test_emss_policy() {
     CHECK_EQ(p.video_dropped_not_open(), uint64_t{1});
     CHECK_EQ(p.video_fed(), uint64_t{0});
 
-    // Opening requires an IDR and arms one keyframe request.
+    // Opening requires an IDR and arms one keyframe request (video track also must be open).
     p.note_source_open();
     CHECK(p.source_open());
+    CHECK(!p.video_ready());
+    p.note_video_track_open();
+    CHECK(p.video_ready());
     CHECK(p.awaiting_keyframe());
     CHECK(p.keyframe_request_pending());
     CHECK_EQ(p.video_resync_requests(), uint64_t{1});
@@ -72,9 +75,10 @@ static void test_emss_policy() {
     CHECK(p.take_keyframe_request());
     CHECK(!p.take_keyframe_request());
 
-    // The first accepted keyframe clears the gate and starts monotonic timing.
+    // The first accepted keyframe clears the gate and starts monotonic timing once committed.
     offer = p.offer_video(0, true, 1000);
     CHECK(offer.decision == EmssVideoDecision::Accept);
+    p.note_video_fed(1000, offer.timing, offer.dimensions);
     CHECK(!p.awaiting_keyframe());
     CHECK(!p.keyframe_request_pending());
     CHECK(near(offer.timing.pts, 0.0));
@@ -87,20 +91,25 @@ static void test_emss_policy() {
     CHECK(offer.decision == EmssVideoDecision::Accept);
     CHECK(near(offer.timing.pts, 1.0 / 60.0));
     CHECK(near(offer.timing.duration, 1500.0 / 90000.0));
+    p.note_video_fed(2500, offer.timing, offer.dimensions);
     offer = p.offer_video(0, false, 2500);
     CHECK(offer.decision == EmssVideoDecision::Accept);
     CHECK(offer.timing.pts > 1.0 / 60.0);
     CHECK(near(offer.timing.duration, 1500.0 / 90000.0));
+    p.note_video_fed(2500, offer.timing, offer.dimensions);
     offer = p.offer_video(0, false, 1000);
     CHECK(offer.decision == EmssVideoDecision::Accept);
     CHECK(near(offer.timing.duration, 1500.0 / 90000.0));
+    p.note_video_fed(1000, offer.timing, offer.dimensions);
 
     // RTP 32-bit wrap unwraps as a positive delta.
     EmssMediaSinkPolicy wrap;
     wrap.set_video_info(1920, 1080, 60);
     wrap.note_source_open();
+    wrap.note_video_track_open();
     auto first = wrap.offer_video(0, true, 0xFFFFFF00u);
     CHECK(first.decision == EmssVideoDecision::Accept);
+    wrap.note_video_fed(0xFFFFFF00u, first.timing, first.dimensions);
     auto wrapped = wrap.offer_video(0, false, 0x2228u);
     CHECK(wrapped.decision == EmssVideoDecision::Accept);
     CHECK(near(wrapped.timing.duration, 9000.0 / 90000.0));
@@ -109,6 +118,7 @@ static void test_emss_policy() {
     // Pause epoch transition rejects stale pre-pause feeds and requires a fresh IDR.
     EmssMediaSinkPolicy epoch;
     epoch.note_source_open();
+    epoch.note_video_track_open();
     CHECK(epoch.offer_video(0, true, 0).decision == EmssVideoDecision::Accept);
     epoch.set_feed_epoch(7);
     CHECK(epoch.awaiting_keyframe());
@@ -122,6 +132,8 @@ static void test_emss_policy() {
     // Background drops both video and audio, suppresses requests and needs an IDR on resume.
     EmssMediaSinkPolicy bg;
     bg.note_source_open();
+    bg.note_video_track_open();
+    bg.note_audio_track_open();
     CHECK(bg.offer_video(0, true, 0).decision == EmssVideoDecision::Accept);
     bg.set_background(true);
     CHECK(bg.offer_video(0, false, 3000).decision == EmssVideoDecision::DropBackground);
@@ -149,7 +161,7 @@ static void test_emss_policy() {
     CHECK(!bg.source_open());
     CHECK(bg.offer_video(0, true, 3000).decision == EmssVideoDecision::DropNotOpen);
 
-    // Audio offered before the EMSS source opens is dropped without advancing PTS.
+    // Audio offered before the EMSS source/track opens is dropped without advancing PTS.
     EmssMediaSinkPolicy closed_audio;
     CHECK(closed_audio.offer_audio(0, 960).decision == EmssAudioDecision::DropNotOpen);
     CHECK_EQ(closed_audio.audio_dropped_not_open_samples(), uint64_t{960});
@@ -157,23 +169,28 @@ static void test_emss_policy() {
     CHECK(near(closed_audio.offer_audio(0, 480).timing.pts, 0.0));
     CHECK_EQ(closed_audio.audio_dropped_samples(), uint64_t{1440});
     closed_audio.note_source_open();
+    closed_audio.note_audio_track_open();
     auto first_open_audio = closed_audio.offer_audio(0, 960);
     CHECK(first_open_audio.decision == EmssAudioDecision::Accept);
+    closed_audio.note_audio_fed(960);
     CHECK(near(first_open_audio.timing.pts, 0.0));
     CHECK_EQ(closed_audio.audio_fed_samples(), uint64_t{960});
 
     // Audio timing steps by samples at 48 kHz and rejects stale epochs/invalid sizes.
     EmssMediaSinkPolicy audio;
     audio.note_source_open();
+    audio.note_audio_track_open();
     auto a0 = audio.offer_audio(0, 960);
     CHECK(a0.decision == EmssAudioDecision::Accept);
     CHECK(near(a0.timing.pts, 0.0));
     CHECK(near(a0.timing.dts, 0.0));
     CHECK(near(a0.timing.duration, 960.0 / 48000.0));
+    audio.note_audio_fed(960);
     auto a1 = audio.offer_audio(0, 480);
     CHECK(a1.decision == EmssAudioDecision::Accept);
     CHECK(near(a1.timing.pts, 960.0 / 48000.0));
     CHECK(near(a1.timing.duration, 480.0 / 48000.0));
+    audio.note_audio_fed(480);
     CHECK_EQ(audio.audio_fed_samples(), uint64_t{1440});
     audio.set_feed_epoch(3);
     CHECK(audio.offer_audio(0, 960).decision == EmssAudioDecision::DropEpoch);
@@ -187,8 +204,13 @@ static void test_emss_policy() {
         EmssMediaSinkPolicy reopen;
         reopen.set_video_info(1920, 1080, 60);
         reopen.note_source_open();
-        CHECK(reopen.offer_video(0, true, 0).decision == EmssVideoDecision::Accept);
+        reopen.note_video_track_open();
+        reopen.note_audio_track_open();
+        auto rv = reopen.offer_video(0, true, 0);
+        CHECK(rv.decision == EmssVideoDecision::Accept);
+        reopen.note_video_fed(0, rv.timing, rv.dimensions);
         CHECK(reopen.offer_audio(0, 960).decision == EmssAudioDecision::Accept);
+        reopen.note_audio_fed(960);
         CHECK(reopen.video_fed() > 0);
         CHECK_EQ(reopen.audio_fed_samples(), uint64_t{960});
         reopen.reset();
@@ -204,6 +226,8 @@ static void test_emss_policy() {
         CHECK(reopen.offer_audio(0, 960).decision == EmssAudioDecision::DropNotOpen);
         reopen.set_video_info(1920, 1080, 60);
         reopen.note_source_open();
+        reopen.note_video_track_open();
+        reopen.note_audio_track_open();
         const auto fresh_video = reopen.offer_video(0, true, 0);
         CHECK(fresh_video.decision == EmssVideoDecision::Accept);
         CHECK(near(fresh_video.timing.pts, 0.0));
@@ -211,6 +235,31 @@ static void test_emss_policy() {
         CHECK(fresh_audio.decision == EmssAudioDecision::Accept);
         CHECK(near(fresh_audio.timing.pts, 0.0));
     }
+
+    // Tizen 5.5 hardware limits cap EMSS at 1080p L4.2; modern TVs allow 1440p L5.1.
+    const EmssVideoLimits tizen55 = emss_tizen_video_limits(false);
+    const EmssVideoLimits modern = emss_tizen_video_limits(true);
+    CHECK(!emss_resolution_within_limits(2560, 1440, 51, tizen55));
+    CHECK(emss_resolution_within_limits(1920, 1080, 42, tizen55));
+    CHECK(emss_resolution_within_limits(2560, 1440, 51, modern));
+    CHECK_EQ(std::string(emss_video_mime_for_stream(2560, 1440, 51, tizen55)),
+             std::string("video/mp4; codecs=\"avc1.64002A\""));
+    CHECK_EQ(std::string(emss_video_mime_for_stream(2560, 1440, 51, modern)),
+             std::string("video/mp4; codecs=\"avc1.640033\""));
+    CHECK_EQ(emss_inferred_level_idc(2560, 1440, 0, modern), uint8_t{51});
+    CHECK_EQ(emss_inferred_level_idc(2560, 1440, 0, tizen55), uint8_t{42});
+    CHECK(emss_should_latch_sync_append(false, true));
+    CHECK(!emss_should_latch_sync_append(true, true));
+    CHECK_EQ(std::string(emss_aspect_object_fit(0)), std::string("contain"));
+    CHECK_EQ(std::string(emss_aspect_object_fit(1)), std::string("fill"));
+    CHECK_EQ(std::string(emss_aspect_object_fit(99)), std::string("contain"));
+
+    // Tizen 1440p EMSS capability gate (5.5 capped to 1080p L4.2, 6.0+ allows 1440p L5.1).
+    CHECK(!tizen_supports_1440p_emss(TizenVersion{5, 5}));
+    CHECK(tizen_supports_1440p_emss(TizenVersion{6, 0}));
+    CHECK(tizen_supports_1440p_emss(TizenVersion{6, 5}));
+    CHECK(tizen_supports_1440p_emss(TizenVersion{7, 0}));
+    CHECK(tizen_supports_1440p_emss(TizenVersion{8, 0}));
 
     // Saturation helper keeps counters bounded.
     uint64_t value = 0;

@@ -9,6 +9,8 @@ add_library(xc_platform_android STATIC
     adapters/android_touch_gamepad.cpp
     adapters/android_touch_overlay.cpp
     adapters/android_window.cpp
+    adapters/android_aaudio_sink.cpp
+    adapters/android_audio_ring.cpp
     adapters/mediacodec_media_sink.cpp
     adapters/mediacodec_media_sink_policy.cpp)
 target_include_directories(xc_platform_android PUBLIC ${PROJECT_SOURCE_DIR})

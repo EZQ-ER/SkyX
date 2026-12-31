@@ -77,6 +77,8 @@ cp "$here/THIRD_PARTY_NOTICES.md" "$stage/"
 dejavu=${DEJAVU_DIR:-/usr/share/fonts/truetype/dejavu}
 mkdir -p "$stage/fonts"
 cp "$dejavu/DejaVuSans.ttf" "$dejavu/DejaVuSans-Bold.ttf" "$stage/fonts/"
+# Hindi (Noto Sans Devanagari, OFL) and Chinese (Droid Sans Fallback, Apache-2.0).
+cp "$here"/assets/fonts/*.ttf "$stage/fonts/"
 
 # Modern Mozilla CA store: legacy webOS 3.5-3.9 system stores can lack current roots for
 # login.microsoftonline.com and *.xboxlive.com. main_webos.cpp prefers this app-local copy.

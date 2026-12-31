@@ -268,7 +268,8 @@ private:
     float scale_ = 1.0f, scale_y_ = 1.0f;
     uint64_t draw_calls_ = 0;
     std::unique_ptr<Font> light_, regular_, bold_;
-    std::unique_ptr<Font> fallback_regular_, fallback_bold_;  // glyphs the TV fonts lack
+    std::unique_ptr<Font> fallback_regular_, fallback_bold_;
+    std::unique_ptr<Font> devanagari_regular_, devanagari_bold_, cjk_;  // glyphs the TV fonts lack
     std::unordered_map<std::string, Cached> cache_;
     BoundedLru<std::string> text_lru_{kTextCacheMax, kTextCacheMaxBytes};
     std::unordered_map<std::string, int> measure_cache_;
