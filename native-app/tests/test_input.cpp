@@ -1713,6 +1713,8 @@ static void test_input_latency_metrics_and_send_failures() {
         transport.tick(3068000);
         // An unanswered report raises the reading instead of freezing it.
         CHECK_EQ(transport.recent_ack_rtt_us(3068000 + 900000), int64_t(900000));
+        // A long stall is not a latency figure.
+        CHECK_EQ(transport.recent_ack_rtt_us(3068000 + 21507000), int64_t(-1));
         CHECK_EQ(transport.stats().last_sample_to_send_us, int64_t(68000));
         CHECK_EQ(transport.stats().max_sample_to_send_us, int64_t(68000));
         CHECK_EQ(transport.stats().sample_send_spikes, uint64_t(1));

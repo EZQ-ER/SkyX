@@ -110,7 +110,7 @@ public:
     static constexpr int64_t kRecentAckMaxAgeUs = 5000000;  // older samples say nothing about now
 
     // Median send -> server-acknowledgement time of the latest input reports, or -1 with no
-    // sample from the last minute. A median ignores one-off spikes and retransmits.
+    // recent sample or after a long stall. A median ignores one-off spikes and retransmits.
     int64_t recent_ack_rtt_us(int64_t now_us) const {
         int64_t values[kRecentAcks];
         size_t n = 0;
@@ -122,6 +122,9 @@ public:
             const int64_t sent = pending_at(0).first_sent_us;
             if (sent > 0 && now_us - sent >= kAckRttSpikeThresholdUs) overdue = now_us - sent;
         }
+        // With no acknowledgement for this long there is no latency to report. Returning -1 lets
+        // the HUD fall back to the network RTT instead of counting up the length of the stall.
+        if (overdue > kRecentAckMaxAgeUs) return -1;
         if (n == 0) return overdue;
         std::sort(values, values + n);
         return std::max(values[n / 2], overdue);
