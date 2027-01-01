@@ -75,6 +75,8 @@ std::string trim_trailing_slashes(std::string s);
 std::string resolve_session_url(const std::string &base_uri, const std::string &session_path,
                                 const std::string &transfer_uri, const std::string &suffix);
 std::string patch_sdp_video_bitrate(const std::string &sdp, unsigned kbps);
+// True when a cloud /play error body says this device type may not run the title.
+bool is_device_type_not_allowed(std::string_view body);
 std::string ensure_rtx_ssrc_lines(const std::string &sdp);
 std::string parse_h264_info(const std::string &sdp);
 struct H264OfferSpec {

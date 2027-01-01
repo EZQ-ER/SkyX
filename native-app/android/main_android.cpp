@@ -396,6 +396,7 @@ int main(int argc, char *argv[]) {
                  &force_overlay_redraw, &hint_redraw_pending, &stream_enter_s, &last_drawn_rev](bool active) {
                     const bool prev = in_streaming.exchange(active, std::memory_order_acq_rel);
                     if (prev == active) return;
+                    jni::set_streaming_wifi_lock(active);
                     touch_gamepad.reset();
                     shell_gesture.reset();
                     menu_may_be_open = false;

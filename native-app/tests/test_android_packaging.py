@@ -43,6 +43,7 @@ def check_manifest():
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.VIBRATE",
+        "android.permission.WAKE_LOCK",
     ):
         assert required in perms, f"missing permission {required}"
 

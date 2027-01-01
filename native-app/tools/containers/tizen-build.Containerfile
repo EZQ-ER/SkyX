@@ -34,7 +34,7 @@ RUN useradd -m -s /bin/bash -u 1000 builder \
         -e dev@skyx.invalid -c US -s CA -o SkyX -u Dev \
     && /opt/tizen-studio/tools/ide/bin/tizen security-profiles add -f -n SkyXDev \
         -a /home/builder/tizen-studio-data/keystore/author/SkyXDev.p12 -p skyx-dev \
-    && python3 -c "import pathlib; p=pathlib.Path('/home/builder/tizen-studio-data/profile/profiles.xml'); s=p.read_text(); s=s.replace('password=\"/home/builder/tizen-studio-data/keystore/author/SkyXDev.pwd\"','password=\"sMzDBD3xEgns5mAWd1rY3w==\"'); s=s.replace('password=\"/home/builder/tizen-studio-data/tools/certificate-generator/certificates/distributor/tizen-distributor-signer.pwd\"','password=\"Vy63flx5JBMc5GA4iEf8oFy+8aKE7FX/+arrDcO4I5k=\"'); p.write_text(s)" \
+    && python3 -c "import pathlib; p=pathlib.Path('/home/builder/tizen-studio-data/profile/profiles.xml'); s=p.read_text(); s=s.replace('password=\"/home/builder/tizen-studio-data/keystore/author/SkyXDev.pwd\"','password=\"28x41OPjOMHGYRytc+XWyw==\"'); s=s.replace('password=\"/home/builder/tizen-studio-data/tools/certificate-generator/certificates/distributor/tizen-distributor-signer.pwd\"','password=\"Vy63flx5JBMc5GA4iEf8oFy+8aKE7FX/+arrDcO4I5k=\"'); assert '.pwd' not in s, 'unreplaced password path'; p.write_text(s)" \
     && rm -rf /tmp/tizen-cert \
     && chmod -R a+rX /home/builder/tizen-studio \
     && chmod -R a+rwX /home/builder/tizen-studio-data

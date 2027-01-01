@@ -14,6 +14,7 @@
 
 #include "adapters/protocol/xbox/xbox_protocol.hpp"
 #include "adapters/transport/webrtc/rtp_recovery.hpp"
+#include "adapters/transport/webrtc/sdp_video_offer.hpp"
 #include "adapters/transport/webrtc/stream_clock.hpp"
 #include "core/application/controller_input.hpp"
 #include "core/ports/log_port.hpp"
@@ -63,13 +64,20 @@ private:
 
 }  // namespace
 
-void Stream::record_delivered_resolution(uint32_t width, uint32_t height, const char *source) {
+void Stream::record_delivered_resolution(uint32_t width, uint32_t height, bool from_sps) {
     if (width == 0 || height == 0 || width > 16384 || height > 16384) return;
+    // The SPS describes the pictures actually being decoded. ServerMetadata can report another
+    // size (1920x1080 on a 1440p stream), so it only fills in until the first SPS arrives.
+    if (from_sps)
+        sps_resolution_seen_.store(true, std::memory_order_relaxed);
+    else if (sps_resolution_seen_.load(std::memory_order_relaxed))
+        return;
+    const char *source = from_sps ? "H264 SPS" : "ServerMetadata";
     const uint64_t packed = (static_cast<uint64_t>(width) << 32) | height;
     const uint64_t previous = delivered_resolution_.exchange(packed, std::memory_order_relaxed);
     if (previous == packed) return;
     LOGI("video", "Delivered video resolution %ux%u (requested %dx%d, source=%s)", width, height, options_.width,
-         options_.height, source ? source : "unknown");
+         options_.height, source);
     if (options_.modern_web_profile &&
         (width != static_cast<uint32_t>(options_.width) || height != static_cast<uint32_t>(options_.height))) {
         LOGW("video", "Requested 1440p was not delivered (%ux%u); continuing with service-selected resolution", width,
@@ -289,7 +297,8 @@ void Stream::start(const std::string &title_id) {
                                options_.modern_web_profile);
     Response r = api("POST", endpoints::kCloudPlay, body);
     check_cancel();
-    if (!r.ok() && options_.modern_web_profile && r.status >= 400 && r.status < 500) {
+    if (!r.ok() && options_.modern_web_profile && r.status >= 400 && r.status < 500 &&
+        !is_device_type_not_allowed(r.body)) {
         LOGW("stream", "Cloud /play rejected 1440p profile (HTTP %ld); retrying with 1080p", r.status);
         fallback_to_1080p();
         body = make_play_body(title_id, options_.os_name, options_.locale, options_.tz_offset_minutes,
@@ -298,6 +307,11 @@ void Stream::start(const std::string &title_id) {
         check_cancel();
     }
     if (!r.ok()) {
+        if (is_device_type_not_allowed(r.body)) {
+            throw std::runtime_error(
+                "Xbox restricts this title to supported Xbox consoles and certified Samsung TVs. "
+                "Remote Play from your own Xbox still works.\n\n(DeviceTypeNotAllowed)");
+        }
         throw std::runtime_error("Cloud session start failed (" + std::to_string(r.status) + "): " +
                                  (r.error.empty() ? r.body.substr(0, 300) : r.error));
     }
@@ -487,8 +501,14 @@ void Stream::setup_peer() {
     rtc::Description::Video video("1", rtc::Description::Direction::RecvOnly);
     const std::vector<H264OfferSpec> offers =
         select_h264_offers(capable_1080p60_, options_.h264_profile, options_.max_fps);
+    // Cloud only: tell the server not to exceed 1080p when the TV's player cannot decode 1440p.
+    const auto *offer_sink = dynamic_cast<const ports::MediaSinkPort *>(&sink_);
+    cap_1080p_ = !home_mode_ && offer_sink && !offer_sink->supports_video_resolution(2560, 1440);
     for (const auto &o : offers) {
-        video.addH264Codec(o.pt, std::string(o.fmtp) + fps_hint);
+        std::string fmtp(o.fmtp);
+        if (cap_1080p_ && fmtp.find("profile-level-id=64002a") != std::string::npos) fmtp += kH264Level42Bounds;
+        if (cap_1080p_ && fmtp.find("profile-level-id=4d002a") != std::string::npos) fmtp += kH264Level42Bounds;
+        video.addH264Codec(o.pt, fmtp + fps_hint);
     }
     // Offer all RTX (RFC 4588) payloads after the H264 codecs so the m=video payload order matches
     // the historical offer (all H264, then all RTX); the service can resend packets we NACK.
@@ -625,6 +645,10 @@ void Stream::negotiate() {
     LOGD("webrtc", "Local SDP:\n%s", sdp.c_str());
     // Only an explicit user cap goes into the offer's b=AS; Auto adaptive caps stay REMB-only.
     std::string offer_sdp = patch_sdp_video_bitrate(sdp, options_.max_kbps);
+    if (cap_1080p_) {
+        offer_sdp = patch_sdp_video_imageattr(offer_sdp, std::min(options_.width, 1920),
+                                              std::min(options_.height, 1080));
+    }
 
     Response post = session_api("POST", endpoints::kSdp, make_sdp_offer_body(offer_sdp, input_offer_));
     check_cancel();

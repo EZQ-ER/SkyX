@@ -135,7 +135,7 @@ inline std::vector<std::string> format_hud_lines(const HudInputs &in, TranslateF
     const std::string input_ping =
         s.input_rtt_ms_valid() ? std::to_string(s.input_rtt_ms()) + " " + tr("ms") : dash;
     std::string network = std::string(tr("Network")) + sep + tr("Input ping") + " " + input_ping + sep +
-                          tr("Ping (data channel)") + " " + ping + sep +
+                          tr("Ping") + " " + ping + sep +
                           tr("Gap") + " " + gap + sep + tr("Jitter") + " " + jitter;
     if (s.receive_buffer_kib > 0)
         network += sep + tr("RX buffer") + " " + std::to_string(s.receive_buffer_kib) + " " + tr("KiB");

@@ -1,0 +1,354 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 5854e11..269e991 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -8,6 +8,16 @@ adopts [Semantic Versioning](https://semver.org/) from the first public release
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- `Advanced` performance overlay mode: delivered and requested resolution, bitrate cap, keyframe
++  age, input ping, delivery gaps, link type and loss, recovery and drop counters.
++
++### Fixed
++
++- Performance overlay could show 1080p on a 1440p stream: `ServerMetadata` no longer overrides the
++  resolution read from the video's H.264 SPS.
++
+ ### Fixed (ported from OpenXCloud 1.7.0-1.12.0)
+ 
+ - HUD `PING` now shows the ICE STUN network round trip instead of input acknowledgement time or SCTP
+diff --git a/native-app/adapters/storage/file/settings_store.cpp b/native-app/adapters/storage/file/settings_store.cpp
+index 133e1b8..1502303 100644
+--- a/native-app/adapters/storage/file/settings_store.cpp
++++ b/native-app/adapters/storage/file/settings_store.cpp
+@@ -34,6 +34,7 @@ int read_hud_mode(const json &j) {
+     }
+     if (it->is_string()) {
+         const std::string v = lower_ascii(it->get<std::string>());
++        if (v == "advanced" || v == "3") return 3;
+         if (v == "detailed" || v == "2") return 2;
+         if (v == "compact" || v == "1" || v == "on" || v == "true") return 1;
+         return 0;
+diff --git a/native-app/adapters/transport/webrtc/stream.hpp b/native-app/adapters/transport/webrtc/stream.hpp
+index 2d1343d..6bda408 100644
+--- a/native-app/adapters/transport/webrtc/stream.hpp
++++ b/native-app/adapters/transport/webrtc/stream.hpp
+@@ -208,7 +208,7 @@ private:
+     std::shared_ptr<RtpReceivePipeline> video_pipeline_shared() const;
+     void stop_video_pipeline();
+     http::RequestOptions http_options(bool abort_on_stop) const;
+-    void record_delivered_resolution(uint32_t width, uint32_t height, const char *source);
++    void record_delivered_resolution(uint32_t width, uint32_t height, bool from_sps);
+     void fallback_to_1080p();
+     void post_late_ice_candidates(int64_t now_ms);
+     void end(EndReason why);
+@@ -284,6 +284,7 @@ private:
+     std::atomic<bool> ice_candidate_seen_{false};
+     std::atomic<bool> ice_late_pending_{false};
+     std::atomic<bool> recovery_wake_pending_{false};
++    std::atomic<bool> sps_resolution_seen_{false};
+     std::atomic<uint64_t> delivered_resolution_{0};  // width << 32 | height, 0 = unknown
+     std::atomic<bool> handshake_done_{false};
+     StreamKeyframeState keyframe_state_;
+diff --git a/native-app/adapters/transport/webrtc/stream_input.cpp b/native-app/adapters/transport/webrtc/stream_input.cpp
+index a6890ba..8422363 100644
+--- a/native-app/adapters/transport/webrtc/stream_input.cpp
++++ b/native-app/adapters/transport/webrtc/stream_input.cpp
+@@ -47,7 +47,7 @@ void Stream::on_input_channel(const uint8_t *data, size_t size, const char *chan
+         uint32_t h = 0, w = 0;
+         memcpy(&h, data + flag_bytes, 4);
+         memcpy(&w, data + flag_bytes + 4, 4);
+-        record_delivered_resolution(w, h, "ServerMetadata");
++        record_delivered_resolution(w, h, false);
+     }
+     if (flags & 0x80u) {
+         DecodedRumble rumble;
+diff --git a/native-app/adapters/transport/webrtc/stream_media.cpp b/native-app/adapters/transport/webrtc/stream_media.cpp
+index 5beef13..a0064f1 100644
+--- a/native-app/adapters/transport/webrtc/stream_media.cpp
++++ b/native-app/adapters/transport/webrtc/stream_media.cpp
+@@ -246,7 +246,7 @@ void Stream::process_video_frame(const VideoJob &job) {
+         drain_sink_keyframe_request(false);
+         if (!accepted) return;
+         if (frame_info.width != 0 && frame_info.height != 0)
+-            record_delivered_resolution(frame_info.width, frame_info.height, "H264 SPS");
++            record_delivered_resolution(frame_info.width, frame_info.height, true);
+         bool first = false;
+         video_bytes_.fetch_add(job.payload.size(), std::memory_order_relaxed);
+         {
+diff --git a/native-app/adapters/transport/webrtc/stream_session.cpp b/native-app/adapters/transport/webrtc/stream_session.cpp
+index 83494db..9348728 100644
+--- a/native-app/adapters/transport/webrtc/stream_session.cpp
++++ b/native-app/adapters/transport/webrtc/stream_session.cpp
+@@ -64,13 +64,20 @@ private:
+ 
+ }  // namespace
+ 
+-void Stream::record_delivered_resolution(uint32_t width, uint32_t height, const char *source) {
++void Stream::record_delivered_resolution(uint32_t width, uint32_t height, bool from_sps) {
+     if (width == 0 || height == 0 || width > 16384 || height > 16384) return;
++    // The SPS describes the pictures actually being decoded. ServerMetadata can report another
++    // size (1920x1080 on a 1440p stream), so it only fills in until the first SPS arrives.
++    if (from_sps)
++        sps_resolution_seen_.store(true, std::memory_order_relaxed);
++    else if (sps_resolution_seen_.load(std::memory_order_relaxed))
++        return;
++    const char *source = from_sps ? "H264 SPS" : "ServerMetadata";
+     const uint64_t packed = (static_cast<uint64_t>(width) << 32) | height;
+     const uint64_t previous = delivered_resolution_.exchange(packed, std::memory_order_relaxed);
+     if (previous == packed) return;
+     LOGI("video", "Delivered video resolution %ux%u (requested %dx%d, source=%s)", width, height, options_.width,
+-         options_.height, source ? source : "unknown");
++         options_.height, source);
+     if (options_.modern_web_profile &&
+         (width != static_cast<uint32_t>(options_.width) || height != static_cast<uint32_t>(options_.height))) {
+         LOGW("video", "Requested 1440p was not delivered (%ux%u); continuing with service-selected resolution", width,
+diff --git a/native-app/adapters/ui/sdl/i18n.cpp b/native-app/adapters/ui/sdl/i18n.cpp
+index 627ce83..9a85902 100644
+--- a/native-app/adapters/ui/sdl/i18n.cpp
++++ b/native-app/adapters/ui/sdl/i18n.cpp
+@@ -798,8 +798,9 @@ const ExtraRow kExtraRows[] = {
+         {"Power", {"Aan/uit", "Güç", "Alimentation", "Energie", "Energía", "Alimentazione", "Energia", "Zasilanie", "Τροφοδοσία"}},
+         {"Performance overlay", {"Prestatie-overlay", "Performans katmanı", "Superposition de performances", "Leistungs-Overlay", "Superposición de rendimiento", "Overlay prestazioni", "Sobreposição de desempenho", "Nakładka wydajności", "Επικάλυψη επιδόσεων"}},
+         {"Compact", {"Compact", "Kompakt", "Compact", "Kompakt", "Compacto", "Compatto", "Compacto", "Kompaktowy", "Συνοπτική"}},
++        {"Advanced", {"Geavanceerd", "Gelişmiş", "Avancé", "Erweitert", "Avanzado", "Avanzato", "Avançado", "Zaawansowany", "Προηγμένη"}},
+         {"Detailed", {"Uitgebreid", "Ayrıntılı", "Détaillé", "Detailliert", "Detallado", "Dettagliato", "Detalhado", "Szczegółowy", "Αναλυτική"}},
+-        {"Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region.", {"Toont live framerate, ping, bitrate en pakketverlies tijdens het spelen. Compact toont een enkele balk; Uitgebreid voegt decodeervertraging, jitter, codec en regio toe.", "Oyun sırasında canlı kare hızı, ping, bit hızı ve paket kaybını gösterir. Kompakt tek bir şerit gösterir; Ayrıntılı kod çözme gecikmesi, jitter, kodek ve bölge ekler.", "Affiche la fréquence d'images, le ping, le débit et la perte de paquets en jeu. Compact affiche une seule barre ; Détaillé ajoute la latence de décodage, la gigue, le codec et la région.", "Zeigt Live-Bildrate, Ping, Bitrate und Paketverlust beim Spielen an. Kompakt zeigt eine einzelne Leiste; Detailliert ergänzt Dekodierlatenz, Jitter, Codec und Region.", "Muestra en vivo los fotogramas por segundo, el ping, la tasa de bits y la pérdida de paquetes al jugar. Compacto muestra una sola barra; Detallado añade latencia de decodificación, jitter, códec y región.", "Mostra in tempo reale frame rate, ping, bitrate e perdita di pacchetti durante il gioco. Compatto mostra una sola barra; Dettagliato aggiunge latenza di decodifica, jitter, codec e regione.", "Mostra taxa de fotogramas, ping, taxa de bits e perda de pacotes em tempo real durante o jogo. Compacto mostra uma única barra; Detalhado adiciona latência de descodificação, jitter, codec e região.", "Wyświetla na żywo liczbę klatek, ping, przepływność i utratę pakietów podczas gry. Kompaktowy pokazuje jeden pasek; Szczegółowy dodaje opóźnienie dekodowania, jitter, kodek i region.", "Εμφανίζει ζωντανά ρυθμό καρέ, ping, bitrate και απώλεια πακέτων στο παιχνίδι. Η Συνοπτική δείχνει μία γραμμή. Η Αναλυτική προσθέτει καθυστέρηση αποκωδικοποίησης, jitter, κωδικοποιητή και περιοχή."}},
++        {"Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region. Advanced adds resolution, input ping, delivery gaps and drop counters.", {"Toont live framerate, ping, bitrate en pakketverlies tijdens het spelen. Compact toont een enkele balk; Uitgebreid voegt decodeervertraging, jitter, codec en regio toe. Geavanceerd voegt resolutie, invoerping, leveringsgaten en drop-tellers toe.", "Oyun sırasında canlı kare hızı, ping, bit hızı ve paket kaybını gösterir. Kompakt tek bir şerit gösterir; Ayrıntılı kod çözme gecikmesi, jitter, kodek ve bölge ekler. Gelişmiş; çözünürlük, giriş pingi, teslim boşlukları ve kayıp sayaçları ekler.", "Affiche la fréquence d'images, le ping, le débit et la perte de paquets en jeu. Compact affiche une seule barre ; Détaillé ajoute la latence de décodage, la gigue, le codec et la région. Avancé ajoute la résolution, le ping d'entrée, les écarts de réception et les compteurs de pertes.", "Zeigt Live-Bildrate, Ping, Bitrate und Paketverlust beim Spielen an. Kompakt zeigt eine einzelne Leiste; Detailliert ergänzt Dekodierlatenz, Jitter, Codec und Region. Erweitert ergänzt Auflösung, Eingabe-Ping, Empfangslücken und Verlustzähler.", "Muestra en vivo los fotogramas por segundo, el ping, la tasa de bits y la pérdida de paquetes al jugar. Compacto muestra una sola barra; Detallado añade latencia de decodificación, jitter, códec y región. Avanzado añade resolución, ping de entrada, intervalos de entrega y contadores de descartes.", "Mostra in tempo reale frame rate, ping, bitrate e perdita di pacchetti durante il gioco. Compatto mostra una sola barra; Dettagliato aggiunge latenza di decodifica, jitter, codec e regione. Avanzato aggiunge risoluzione, ping di input, intervalli di ricezione e contatori degli scarti.", "Mostra taxa de fotogramas, ping, taxa de bits e perda de pacotes em tempo real durante o jogo. Compacto mostra uma única barra; Detalhado adiciona latência de descodificação, jitter, codec e região. Avançado adiciona resolução, ping de entrada, intervalos de entrega e contadores de perdas.", "Wyświetla na żywo liczbę klatek, ping, przepływność i utratę pakietów podczas gry. Kompaktowy pokazuje jeden pasek; Szczegółowy dodaje opóźnienie dekodowania, jitter, kodek i region. Zaawansowany dodaje rozdzielczość, ping wejścia, przerwy w dostarczaniu i liczniki odrzuceń.", "Εμφανίζει ζωντανά ρυθμό καρέ, ping, bitrate και απώλεια πακέτων στο παιχνίδι. Η Συνοπτική δείχνει μία γραμμή. Η Αναλυτική προσθέτει καθυστέρηση αποκωδικοποίησης, jitter, κωδικοποιητή και περιοχή. Η Προηγμένη προσθέτει ανάλυση, ping εισόδου, κενά παράδοσης και μετρητές απορρίψεων."}},
+         {"Waiting in cloud queue", {"Wachten in de cloudwachtrij", "Bulut kuyruğunda bekleniyor", "En attente dans la file cloud", "Warten in der Cloud-Warteschlange", "Esperando en la cola de la nube", "In attesa nella coda cloud", "A aguardar na fila da nuvem", "Oczekiwanie w kolejce w chmurze", "Αναμονή στην ουρά cloud"}},
+         {"Waiting in cloud queue...", {"Wachten in de cloudwachtrij...", "Bulut kuyruğunda bekleniyor...", "En attente dans la file cloud...", "Warten in der Cloud-Warteschlange...", "Esperando en la cola de la nube...", "In attesa nella coda cloud...", "A aguardar na fila da nuvem...", "Oczekiwanie w kolejce w chmurze...", "Αναμονή στην ουρά cloud..."}},
+         {"Finding an available cloud server...", {"Beschikbare cloudserver zoeken...", "Uygun bulut sunucusu aranıyor...", "Recherche d'un serveur cloud disponible...", "Verfügbaren Cloud-Server suchen...", "Buscando un servidor en la nube disponible...", "Ricerca di un server cloud disponibile...", "A procurar um servidor na nuvem disponível...", "Szukanie dostępnego serwera w chmurze...", "Εύρεση διαθέσιμου διακομιστή cloud..."}},
+diff --git a/native-app/adapters/ui/sdl/i18n_zh_hi.inc b/native-app/adapters/ui/sdl/i18n_zh_hi.inc
+index 6803e75..a6c9ef4 100644
+--- a/native-app/adapters/ui/sdl/i18n_zh_hi.inc
++++ b/native-app/adapters/ui/sdl/i18n_zh_hi.inc
+@@ -449,8 +449,9 @@
+         {"Power", {"电源", "पावर"}},
+         {"Performance overlay", {"性能叠加层", "परफ़ॉर्मेंस ओवरले"}},
+         {"Compact", {"紧凑", "छोटा"}},
++        {"Advanced", {"高级", "उन्नत"}},
+         {"Detailed", {"详细", "विस्तृत"}},
+-        {"Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region.", {"游戏时显示实时帧率、延迟、码率和丢包率。紧凑模式显示单行；详细模式增加解码延迟、抖动、编码和区域。", "गेम के दौरान लाइव फ़्रेम रेट, पिंग, बिटरेट और पैकेट लॉस दिखाता है। छोटा एक पट्टी दिखाता है; विस्तृत में डिकोड लेटेंसी, जिटर, कोडेक और क्षेत्र भी दिखते हैं।"}},
++        {"Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region. Advanced adds resolution, input ping, delivery gaps and drop counters.", {"游戏时显示实时帧率、延迟、码率和丢包率。紧凑模式显示单行；详细模式增加解码延迟、抖动、编码和区域。 高级模式增加分辨率、输入延迟、接收间隔和丢弃计数。", "गेम के दौरान लाइव फ़्रेम रेट, पिंग, बिटरेट और पैकेट लॉस दिखाता है। छोटा एक पट्टी दिखाता है; विस्तृत में डिकोड लेटेंसी, जिटर, कोडेक और क्षेत्र भी दिखते हैं। उन्नत में रिज़ॉल्यूशन, इनपुट पिंग, डिलीवरी अंतराल और ड्रॉप काउंटर भी दिखते हैं।"}},
+         {"Waiting in cloud queue", {"云端排队中", "क्लाउड कतार में प्रतीक्षा"}},
+         {"Waiting in cloud queue...", {"云端排队中...", "क्लाउड कतार में प्रतीक्षा..."}},
+         {"Finding an available cloud server...", {"正在查找可用的云服务器...", "उपलब्ध क्लाउड सर्वर खोजा जा रहा है..."}},
+diff --git a/native-app/adapters/ui/sdl/screens_overlays.cpp b/native-app/adapters/ui/sdl/screens_overlays.cpp
+index dfd6fd6..0409220 100644
+--- a/native-app/adapters/ui/sdl/screens_overlays.cpp
++++ b/native-app/adapters/ui/sdl/screens_overlays.cpp
+@@ -432,12 +432,14 @@ void stream_hud(Ui &ui, const application::StreamHudView &hud) {
+     const bool detailed = hud.mode >= 2 && !hud.secondary.empty();
+ 
+     const int w1 = measure_row(hud.primary, row1_label_fs, row1_val_fs);
+-    const int w2 = detailed ? measure_row(hud.secondary, row2_label_fs, row2_val_fs) : 0;
++    int w2 = detailed ? measure_row(hud.secondary, row2_label_fs, row2_val_fs) : 0;
++    for (const auto &row : hud.advanced) w2 = std::max(w2, measure_row(row, row2_label_fs, row2_val_fs));
+     const int max_pill_w = std::max(320, ui.width() - 64);
+     const int pill_w = std::min(max_pill_w, std::max(w1, w2) + 2 * pad_x);
+     const int row1_h = 40;
+     const int row2_h = 34;
+-    const int pill_h = detailed ? (row1_h + row2_h + 1) : row1_h;
++    const int pill_h = (detailed ? (row1_h + row2_h + 1) : row1_h) +
++                       static_cast<int>(hud.advanced.size()) * (row2_h + 1);
+     const int px = ui.width() - 32 - pill_w;
+     const int py = 28;
+ 
+@@ -476,6 +478,12 @@ void stream_hud(Ui &ui, const application::StreamHudView &hud) {
+         ui.fill(px + 12, py + row1_h, pill_w - 24, 1, sep_col);
+         draw_row(hud.secondary, py + row1_h + 1, row2_h, row2_label_fs, row2_val_fs);
+     }
++    int ry = py + row1_h + row2_h + 1;
++    for (const auto &row : hud.advanced) {
++        ui.fill(px + 12, ry, pill_w - 24, 1, sep_col);
++        draw_row(row, ry + 1, row2_h, row2_label_fs, row2_val_fs);
++        ry += row2_h + 1;
++    }
+ }
+ 
+ // ---------------------------------------------------------------------------------------------
+diff --git a/native-app/app/tv/tv_app_support.hpp b/native-app/app/tv/tv_app_support.hpp
+index f682cf2..ff59677 100644
+--- a/native-app/app/tv/tv_app_support.hpp
++++ b/native-app/app/tv/tv_app_support.hpp
+@@ -115,7 +115,7 @@ struct Settings : SettingsState {
+              "Raise it if you hear crackles; lower means less audio delay.", false, ui::Icon::Audio, screens::kGroupAudioVideo, audio, kAudioCount},
+             {"Stream language", kLocales[std::clamp(locale, 0, kLocaleCount - 1)], "Language hint sent to the game stream.", false, ui::Icon::Globe, screens::kGroupStreaming, locale, kLocaleCount},
+             {"Performance overlay", kHudModes[clamped_hud],
+-             "Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region.",
++             "Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region. Advanced adds resolution, input ping, delivery gaps and drop counters.",
+              false, ui::Icon::Gauge, screens::kGroupStreaming, clamped_hud, kHudModeCount},
+             {"Cloud region", region_value,
+              regions.empty() ? "Auto uses the closest Xbox region. Available regions load after sign-in."
+diff --git a/native-app/core/application/settings.hpp b/native-app/core/application/settings.hpp
+index 0f0e859..d9554dc 100644
+--- a/native-app/core/application/settings.hpp
++++ b/native-app/core/application/settings.hpp
+@@ -26,9 +26,9 @@ struct SettingsState {
+     static constexpr const char *kCodecCodes[] = {"auto", "compat", "high"};
+     static constexpr const char *kUiAnimationCodes[] = {"auto", "smooth", "reduced", "minimal"};
+     static constexpr const char *kTextScales[] = {"Normal", "Large", "Extra large"};
+-    static constexpr const char *kHudModes[] = {"Off", "Compact", "Detailed"};
+-    static constexpr const char *kHudModeCodes[] = {"off", "compact", "detailed"};
+-    static constexpr int kHudModeCount = 3;
++    static constexpr const char *kHudModes[] = {"Off", "Compact", "Detailed", "Advanced"};
++    static constexpr const char *kHudModeCodes[] = {"off", "compact", "detailed", "advanced"};
++    static constexpr int kHudModeCount = 4;
+     static constexpr const char *kLibrarySortCodes[] = {"default", "alphabetical", "recently_added",
+                                                         "favorites_first", "owned_first"};
+     static constexpr int kLibrarySortCount = 5;
+@@ -52,7 +52,7 @@ struct SettingsState {
+     int resolution = 0;  // 0 Auto, 1 720p, 2 1080p, 3 1080p HQ (Tizen), 4 1440p (modern TV only)
+     int fps_mode = 0;    // 0 Auto, 1 60 fps, 2 30 fps
+     int locale = 0;      // index into kLocales
+-    int hud = 0;         // 0 off, 1 compact, 2 detailed (in-stream performance overlay)
++    int hud = 0;         // 0 off, 1 compact, 2 detailed, 3 advanced (in-stream performance overlay)
+     int layout = 0;      // index into kLayouts
+     int deadzone = 0;    // index into kDeadzones (Off matches official raw axes)
+     int rumble = 1;      // 0 off, 1 on (controller haptic/rumble output)
+diff --git a/native-app/core/application/stream_hud.hpp b/native-app/core/application/stream_hud.hpp
+index 84bc60c..8700e54 100644
+--- a/native-app/core/application/stream_hud.hpp
++++ b/native-app/core/application/stream_hud.hpp
+@@ -1,4 +1,4 @@
+-// Pure in-stream live performance HUD telemetry model and formatter (Off / Compact / Detailed).
++// Pure in-stream live performance HUD telemetry model and formatter (Off / Compact / Detailed / Advanced).
+ // Zero SDL, OS, clock or I/O dependencies; host-testable and safe against secret/host leaks.
+ #pragma once
+ 
+@@ -23,9 +23,10 @@ struct HudMetric {
+ };
+ 
+ struct StreamHudView {
+-    int mode = 0;  // 0 = Off, 1 = Compact, 2 = Detailed
++    int mode = 0;  // 0 = Off, 1 = Compact, 2 = Detailed, 3 = Advanced
+     std::vector<HudMetric> primary;
+     std::vector<HudMetric> secondary;
++    std::vector<std::vector<HudMetric>> advanced;  // extra rows, Advanced mode only
+ 
+     bool visible() const { return mode > 0 && !primary.empty(); }
+ };
+@@ -91,13 +92,60 @@ inline std::string format_kbps_as_mbps(double kbps, bool allow_zero = false) {
+     return fixed1(tenths) + " Mbps";
+ }
+ 
++inline std::string size_text(uint32_t width, uint32_t height) {
++    if (width == 0 || height == 0) return "--";
++    return std::to_string(width) + "x" + std::to_string(height);
++}
++
++// Video, network and pipeline rows. Counters marked "total" are cumulative for the session;
++// the rest describe the latest measurement window.
++inline std::vector<std::vector<HudMetric>> advanced_rows(const StreamStats &s) {
++    const auto neutral = [](const char *label, std::string value) {
++        return HudMetric{label, std::move(value), HudSeverity::Neutral};
++    };
++    // Any non-zero count is worth a warning colour.
++    const auto count = [](const char *label, uint64_t n) {
++        return HudMetric{label, std::to_string(n), n == 0 ? HudSeverity::Healthy : HudSeverity::Warning};
++    };
++    const WindowMetrics &w = s.window;
++    const bool has_window = w.arrival_packets > 0;
++    const auto ms = [](uint64_t v) { return std::to_string(v) + " ms"; };
++
++    std::string cap = "--";
++    if (s.effective_cap_kbps > 0)
++        cap = format_kbps_as_mbps(s.effective_cap_kbps) + (s.cap_reason == CapReason::User ? " User" : " Auto");
++    std::string key_age = "--";
++    if (s.keyframe_age_valid) key_age = fixed1((s.keyframe_age_ms + 50) / 100) + " s";
++
++    const char *link = s.link_hint == LinkHint::Ethernet ? "Ethernet"
++                       : s.link_hint == LinkHint::Wifi   ? "Wi-Fi"
++                                                         : "--";
++    std::string audio_feed = "--";
++    if (s.audio_feed.avg_us >= 0)
++        audio_feed = fixed1(static_cast<uint32_t>(std::min<int64_t>((s.audio_feed.avg_us + 50) / 100, 99999))) + " ms";
++
++    return {
++        {neutral("VIDEO", s.delivered_resolution_valid ? size_text(s.delivered_width, s.delivered_height) : "--"),
++         neutral("REQUESTED", size_text(s.requested_width, s.requested_height)), neutral("CAP", cap),
++         neutral("KEYFRAME AGE", key_age), neutral("FRAME QUEUE", std::to_string(s.frame_queue))},
++        {neutral("INPUT PING", s.input_rtt_ms_valid() ? ms(s.input_rtt_ms()) : "--"),
++         neutral("GAP P95", has_window ? ms(w.p95_gap_ms) : "--"),
++         neutral("GAP MAX", has_window ? ms(w.max_gap_ms) : "--"), neutral("LINK", link),
++         neutral("RX BUFFER", s.receive_buffer_kib ? std::to_string(s.receive_buffer_kib) + " KiB" : "--")},
++        {count("LOST", w.lost), neutral("RECOVERED", std::to_string(w.recovered)), count("NACK", w.nacks),
++         count("PLI", w.plis), neutral("AUDIO FEED", audio_feed),
++         count("DROPS total", s.resync_dropped_frames + s.video_queue_overflows + s.video_queue_oversize),
++         count("AUDIO DROPS total", s.audio_queue_drops)},
++    };
++}
++
+ }  // namespace hud_detail
+ 
+ inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_s, double recent_fps, int mode,
+                                        double recent_bitrate_kbps = -1.0) {
+     StreamHudView view;
+     if (mode <= 0) return view;
+-    view.mode = mode >= 2 ? 2 : 1;
++    view.mode = std::min(mode, 3);
+ 
+     // 1. Resolution + live FPS (e.g. "1080p 60 fps"); genuine 0.0 rolling sample stays 0 fps.
+     const uint32_t height = (stats.delivered_resolution_valid && stats.delivered_height > 0)
+@@ -196,6 +244,8 @@ inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_
+         view.secondary.push_back({"REGION", "--", HudSeverity::Neutral});
+     }
+ 
++    if (view.mode >= 3) view.advanced = hud_detail::advanced_rows(stats);
++
+     return view;
+ }
+ 
+diff --git a/native-app/tests/test_application.cpp b/native-app/tests/test_application.cpp
+index e285290..acb610d 100644
+--- a/native-app/tests/test_application.cpp
++++ b/native-app/tests/test_application.cpp
+@@ -2217,6 +2217,19 @@ static void test_stream_hud_formatting_and_frame_deadline() {
+     CHECK_EQ(detailed.secondary[4].label, std::string("BACKEND"));
+     CHECK_EQ(detailed.secondary[4].value, std::string("ndl-webos5"));
+ 
++    // Advanced mode: Detailed rows plus video, network and pipeline rows.
++    StreamStats qhd = stats;
++    qhd.requested_width = qhd.delivered_width = 2560;
++    qhd.requested_height = qhd.delivered_height = 1440;
++    qhd.delivered_resolution_valid = true;
++    const StreamHudView advanced = format_stream_hud(qhd, 10.0, 60.0, 3);
++    CHECK_EQ(advanced.mode, 3);
++    CHECK_EQ(advanced.primary[0].value, std::string("1440p 60 fps"));
++    CHECK_EQ(advanced.secondary.size(), 5u);
++    CHECK_EQ(advanced.advanced.size(), 3u);
++    CHECK_EQ(advanced.advanced[0][0].value, std::string("2560x1440"));
++    CHECK(detailed.advanced.empty());
++
+     // Security/redaction: hostnames, URLs, IPv4/IPv6, emails and tokens must NEVER leak.
+     StreamStats hostile = stats;
+     hostile.region = "weu.core.gssv-play-prod.xboxlive.com";
+diff --git a/native-app/tests/test_update_check.cpp b/native-app/tests/test_update_check.cpp
+index a5471be..f57a44c 100644
+--- a/native-app/tests/test_update_check.cpp
++++ b/native-app/tests/test_update_check.cpp
+@@ -546,7 +546,7 @@ static void test_settings_backward_compat() {
+     storage::load_settings_text(R"({"text_scale":"extra_large"})", acc_loaded);
+     CHECK_EQ(acc_loaded.text_scale, 2);
+ 
+-    // Performance overlay (hud) 3-mode round-trip + legacy bool/int/string compatibility.
++    // Performance overlay (hud) 4-mode round-trip + legacy bool/int/string compatibility.
+     for (int mode = 0; mode < SettingsState::kHudModeCount; mode++) {
+         SettingsState s;
+         s.hud = mode;
+@@ -564,9 +564,11 @@ static void test_settings_backward_compat() {
+         storage::load_settings_text(R"({"hud": 2})", back);
+         CHECK_EQ(back.hud, 2);
+         storage::load_settings_text(R"({"hud": 99})", back);
+-        CHECK_EQ(back.hud, 2);
++        CHECK_EQ(back.hud, 3);
+         storage::load_settings_text(R"({"hud": 5000000000})", back);
+-        CHECK_EQ(back.hud, 2);
++        CHECK_EQ(back.hud, 3);
++        storage::load_settings_text(R"({"hud": "advanced"})", back);
++        CHECK_EQ(back.hud, 3);
+         storage::load_settings_text(R"({"hud": -5000000000})", back);
+         CHECK_EQ(back.hud, 0);
+         storage::load_settings_text(R"({"hud": "detailed"})", back);

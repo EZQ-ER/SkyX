@@ -843,6 +843,13 @@ json make_play_body(const std::string &title_id, const std::string &os_name, con
                 {"fallbackRegionNames", json::array()}};
 }
 
+bool is_device_type_not_allowed(std::string_view body) {
+    std::string lower(body);
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower.find("devicetypenotallowed") != std::string::npos;
+}
+
 std::string patch_sdp_video_bitrate(const std::string &sdp, unsigned kbps) {
     if (kbps == 0 || sdp.empty()) return sdp;
     const std::string eol = sdp.find("\r\n") != std::string::npos ? "\r\n" : "\n";

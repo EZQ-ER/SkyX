@@ -17,9 +17,9 @@ if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then usage; fi
 if ! command -v emcc >/dev/null 2>&1 || ! command -v tizen >/dev/null 2>&1; then
     if [[ -z ${XC_TIZEN_IN_CONTAINER:-} ]] && command -v podman >/dev/null 2>&1; then
         if ! podman image exists xc-tizen-build:latest >/dev/null 2>&1; then
-            echo "Missing xc-tizen-build:latest; build it with:" >&2
-            echo "  podman build -t xc-tizen-build:latest -f native-app/tools/containers/tizen-build.Containerfile native-app/tools/containers" >&2
-            exit 1
+            echo "== Building missing xc-tizen-build:latest image"
+            podman build -t xc-tizen-build:latest \
+                -f "$here/tools/containers/tizen-build.Containerfile" "$here/tools/containers"
         fi
         exec podman run --rm -v "$repo:$repo" -w "$here" -e XC_TIZEN_IN_CONTAINER=1 \
             xc-tizen-build:latest "$here/tools/build-tizen.sh" "$@"
@@ -48,11 +48,16 @@ if [[ ! -f $ca_bundle ]]; then
     exit 1
 fi
 
-if [[ ! -d $tp/libdatachannel || ! -d $tp/opus || ! -d $tp/stb || ! -d $tp/qrcodegen ]]; then
+if [[ ! -d $tp/libdatachannel || ! -d $tp/opus || ! -d $tp/stb || ! -d $tp/qrcodegen ||
+      ! -f $tp/harfbuzz/src/harfbuzz.cc ]]; then
     tools/fetch-deps.sh
 fi
 
-if [[ ! -f $tp/install-tizen/lib/libdatachannel.a || ! -f $tp/install-tizen/lib/libopus.a ]]; then
+patch_sha=$(cat patches/libdatachannel-openxcloud-transport.patch tizen/patches/libdatachannel-emscripten-1.39.4.7.patch \
+    patches/libjuice-openxcloud-stun-rtt-buffers.patch tizen/patches/libjuice-emscripten-1.39.4.7.patch |
+    sha256sum | cut -d' ' -f1)
+if [[ ! -f $tp/install-tizen/lib/libdatachannel.a || ! -f $tp/install-tizen/lib/libopus.a ||
+      "$(cat "$tp/install-tizen/.xc-patches-sha" 2>/dev/null || true)" != "$patch_sha" ]]; then
     echo "== Building Tizen third-party dependencies"
     tools/build-deps.sh tizen
 fi

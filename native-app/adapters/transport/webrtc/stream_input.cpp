@@ -47,7 +47,7 @@ void Stream::on_input_channel(const uint8_t *data, size_t size, const char *chan
         uint32_t h = 0, w = 0;
         memcpy(&h, data + flag_bytes, 4);
         memcpy(&w, data + flag_bytes + 4, 4);
-        record_delivered_resolution(w, h, "ServerMetadata");
+        record_delivered_resolution(w, h, false);
     }
     if (flags & 0x80u) {
         DecodedRumble rumble;

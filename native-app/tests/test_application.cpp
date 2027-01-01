@@ -1179,6 +1179,20 @@ static void test_settings_resolution_and_stream_profiles() {
     CHECK_EQ(s.local_coop, 0);  // default Off: V2 single-player aggregation
     CHECK_EQ(SettingsState::kResolutionCount, 5);
     CHECK_EQ(std::string(SettingsState::kResolutionCodes[4]), std::string("1440p"));
+    {
+        SettingsState w;
+        w.resolution = 4;
+        w.stability = 1;
+        CHECK_EQ(w.effective_resolution(true), 1);
+        CHECK(!w.effective_1440p(true));
+        CHECK_EQ(w.effective_kbps(), 5000u);
+        CHECK_EQ(w.effective_audio_ms(), 100);
+        w.bitrate = 9;  // 2 Mbit/s stays below the Stability cap
+        CHECK_EQ(w.effective_kbps(), 2000u);
+        w.stability = 0;
+        CHECK_EQ(w.effective_resolution(true), 4);
+        CHECK_EQ(w.effective_audio_ms(), 40);
+    }
     CHECK_EQ(s.effective_resolution(true), 0);
     s.resolution = 4;
     CHECK_EQ(s.effective_resolution(true), 4);
@@ -1224,6 +1238,18 @@ static void test_settings_resolution_and_stream_profiles() {
     CHECK_EQ(p.height, 1080);
 
     // 1440p uses the modern web profile only when the platform supports 2560x1440.
+    {
+        SettingsState capped;
+        capped.resolution = 4;
+        CHECK_EQ(capped.effective_resolution(true, false), 2);
+        CHECK_EQ(capped.cycle_resolution(1, true, false), 3);
+    }
+    // A 1080p-capped TV asks the server for its resolution explicitly; Remote Play does not.
+    CHECK_EQ(std::string(application::stream_profile_for(true, false, 4, false).resolution_alias), std::string("1080"));
+    CHECK_EQ(std::string(application::stream_profile_for(true, false, 3, false).resolution_alias), std::string("1080HQ"));
+    CHECK_EQ(std::string(application::stream_profile_for(true, false, 1, false).resolution_alias), std::string("720"));
+    CHECK_EQ(std::string(application::stream_profile_for(true, true, 2, false).resolution_alias), std::string(""));
+
     p = application::stream_profile_for(true, false, 4, true);
     CHECK_EQ(std::string(p.os_name), std::string("macOS"));
     CHECK_EQ(p.width, 2560);
@@ -1241,7 +1267,7 @@ static void test_settings_resolution_and_stream_profiles() {
     CHECK_EQ(p.width, 1920);
     CHECK_EQ(p.height, 1080);
     CHECK(!p.modern_web);
-    CHECK_EQ(std::string(p.resolution_alias), std::string(""));
+    CHECK_EQ(std::string(p.resolution_alias), std::string("1080"));
     p = application::stream_profile_for(false, false, 4, true);
     CHECK_EQ(std::string(p.os_name), std::string("windows"));
     CHECK_EQ(p.width, 1920);
@@ -2136,7 +2162,7 @@ static void test_stream_hud_formatting_and_frame_deadline() {
     CHECK(compact.secondary.empty());
     CHECK_EQ(compact.primary[0].value, std::string("1080p 60 fps"));
     CHECK(compact.primary[0].severity == HudSeverity::Healthy);
-    CHECK_EQ(compact.primary[1].label, std::string("NET"));
+    CHECK_EQ(compact.primary[1].label, std::string("PING"));
     CHECK_EQ(compact.primary[1].value, std::string("24 ms"));
     CHECK(compact.primary[1].severity == HudSeverity::Healthy);
     CHECK_EQ(compact.primary[2].label, std::string("BR"));
@@ -2145,6 +2171,12 @@ static void test_stream_hud_formatting_and_frame_deadline() {
     CHECK_EQ(compact.primary[3].label, std::string("LOSS"));
     CHECK_EQ(compact.primary[3].value, std::string("0.2%"));
     CHECK(compact.primary[3].severity == HudSeverity::Healthy);
+
+    // Input acknowledgement time must not replace the network round trip in the PING field.
+    StreamStats acked = stats;
+    acked.input.recent_ack_rtt_us = 210000;
+    const StreamHudView acked_view = format_stream_hud(acked, 10.0, 60.0, 1);
+    CHECK_EQ(acked_view.primary[1].value, std::string("24 ms"));
 
     // Missing RTT, cap fallback bitrate, and >1% / >3% packet loss warning/critical severities.
     StreamStats degraded;
@@ -2184,6 +2216,19 @@ static void test_stream_hud_formatting_and_frame_deadline() {
     CHECK_EQ(detailed.secondary[3].value, std::string("weu"));
     CHECK_EQ(detailed.secondary[4].label, std::string("BACKEND"));
     CHECK_EQ(detailed.secondary[4].value, std::string("ndl-webos5"));
+
+    // Advanced mode: Detailed rows plus video, network and pipeline rows.
+    StreamStats qhd = stats;
+    qhd.requested_width = qhd.delivered_width = 2560;
+    qhd.requested_height = qhd.delivered_height = 1440;
+    qhd.delivered_resolution_valid = true;
+    const StreamHudView advanced = format_stream_hud(qhd, 10.0, 60.0, 3);
+    CHECK_EQ(advanced.mode, 3);
+    CHECK_EQ(advanced.primary[0].value, std::string("1440p 60 fps"));
+    CHECK_EQ(advanced.secondary.size(), 5u);
+    CHECK_EQ(advanced.advanced.size(), 3u);
+    CHECK_EQ(advanced.advanced[0][0].value, std::string("2560x1440"));
+    CHECK(detailed.advanced.empty());
 
     // Security/redaction: hostnames, URLs, IPv4/IPv6, emails and tokens must NEVER leak.
     StreamStats hostile = stats;

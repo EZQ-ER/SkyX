@@ -208,7 +208,7 @@ private:
     std::shared_ptr<RtpReceivePipeline> video_pipeline_shared() const;
     void stop_video_pipeline();
     http::RequestOptions http_options(bool abort_on_stop) const;
-    void record_delivered_resolution(uint32_t width, uint32_t height, const char *source);
+    void record_delivered_resolution(uint32_t width, uint32_t height, bool from_sps);
     void fallback_to_1080p();
     void post_late_ice_candidates(int64_t now_ms);
     void end(EndReason why);
@@ -284,6 +284,7 @@ private:
     std::atomic<bool> ice_candidate_seen_{false};
     std::atomic<bool> ice_late_pending_{false};
     std::atomic<bool> recovery_wake_pending_{false};
+    std::atomic<bool> sps_resolution_seen_{false};
     std::atomic<uint64_t> delivered_resolution_{0};  // width << 32 | height, 0 = unknown
     std::atomic<bool> handshake_done_{false};
     StreamKeyframeState keyframe_state_;
@@ -302,6 +303,7 @@ private:
     application::NetworkPolicy network_policy_;
     std::atomic<CapReason> cap_reason_{CapReason::Auto};
     std::atomic<int> rtt_ms_{-1};
+    bool cap_1080p_ = false;  // set in setup_peer(), read in negotiate()
     std::atomic<int64_t> last_keyframe_ms_{0};
     std::atomic<int64_t> last_keyframe_request_ms_{0};
     std::atomic<uint64_t> pause_generation_{0};

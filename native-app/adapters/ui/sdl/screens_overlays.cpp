@@ -432,12 +432,14 @@ void stream_hud(Ui &ui, const application::StreamHudView &hud) {
     const bool detailed = hud.mode >= 2 && !hud.secondary.empty();
 
     const int w1 = measure_row(hud.primary, row1_label_fs, row1_val_fs);
-    const int w2 = detailed ? measure_row(hud.secondary, row2_label_fs, row2_val_fs) : 0;
+    int w2 = detailed ? measure_row(hud.secondary, row2_label_fs, row2_val_fs) : 0;
+    for (const auto &row : hud.advanced) w2 = std::max(w2, measure_row(row, row2_label_fs, row2_val_fs));
     const int max_pill_w = std::max(320, ui.width() - 64);
     const int pill_w = std::min(max_pill_w, std::max(w1, w2) + 2 * pad_x);
     const int row1_h = 40;
     const int row2_h = 34;
-    const int pill_h = detailed ? (row1_h + row2_h + 1) : row1_h;
+    const int pill_h = (detailed ? (row1_h + row2_h + 1) : row1_h) +
+                       static_cast<int>(hud.advanced.size()) * (row2_h + 1);
     const int px = ui.width() - 32 - pill_w;
     const int py = 28;
 
@@ -475,6 +477,12 @@ void stream_hud(Ui &ui, const application::StreamHudView &hud) {
     if (detailed) {
         ui.fill(px + 12, py + row1_h, pill_w - 24, 1, sep_col);
         draw_row(hud.secondary, py + row1_h + 1, row2_h, row2_label_fs, row2_val_fs);
+    }
+    int ry = py + row1_h + row2_h + 1;
+    for (const auto &row : hud.advanced) {
+        ui.fill(px + 12, ry, pill_w - 24, 1, sep_col);
+        draw_row(row, ry + 1, row2_h, row2_label_fs, row2_val_fs);
+        ry += row2_h + 1;
     }
 }
 

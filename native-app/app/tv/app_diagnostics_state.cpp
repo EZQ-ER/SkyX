@@ -682,12 +682,12 @@ ports::DiagnosticState App::build_diagnostics_state() {
     sv.codec_profile = settings_.codec_profile;
     sv.prefer_ipv6 = settings_.prefer_ipv6;
     sv.local_coop = settings_.local_coop;
-    sv.resolution_label = settings_.resolution_label(platform_.capabilities().modern_decoder);
+    sv.resolution_label = settings_.resolution_label(platform_.capabilities().modern_decoder, supports_1440p_);
     sv.fps_label = settings_.fps_label(platform_.capabilities().modern_decoder);
     int bi = std::clamp(settings_.bitrate, 0, Settings::kBitrateCount - 1);
     sv.bitrate_label = Settings::kBitrates[bi] ? std::to_string(Settings::kBitrates[bi] / 1000) + " Mbit/s"
                                                : std::string(i18n::tr("Auto"));
-    sv.audio_label = std::to_string(Settings::kAudio[std::clamp(settings_.audio, 0, Settings::kAudioCount - 1)]) + " ms";
+    sv.audio_label = std::to_string(settings_.effective_audio_ms()) + " ms";
     sv.locale_label = Settings::kLocales[std::clamp(settings_.locale, 0, Settings::kLocaleCount - 1)];
     sv.codec_label = Settings::kCodecLabels[std::clamp(settings_.codec_profile, 0, 2)];
     sv.layout_label = Settings::kLayouts[std::clamp(settings_.layout, 0, 3)];

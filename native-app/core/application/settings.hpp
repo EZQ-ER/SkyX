@@ -26,9 +26,9 @@ struct SettingsState {
     static constexpr const char *kCodecCodes[] = {"auto", "compat", "high"};
     static constexpr const char *kUiAnimationCodes[] = {"auto", "smooth", "reduced", "minimal"};
     static constexpr const char *kTextScales[] = {"Normal", "Large", "Extra large"};
-    static constexpr const char *kHudModes[] = {"Off", "Compact", "Detailed"};
-    static constexpr const char *kHudModeCodes[] = {"off", "compact", "detailed"};
-    static constexpr int kHudModeCount = 3;
+    static constexpr const char *kHudModes[] = {"Off", "Compact", "Detailed", "Advanced"};
+    static constexpr const char *kHudModeCodes[] = {"off", "compact", "detailed", "advanced"};
+    static constexpr int kHudModeCount = 4;
     static constexpr const char *kLibrarySortCodes[] = {"default", "alphabetical", "recently_added",
                                                         "favorites_first", "owned_first"};
     static constexpr int kLibrarySortCount = 5;
@@ -52,7 +52,7 @@ struct SettingsState {
     int resolution = 0;  // 0 Auto, 1 720p, 2 1080p, 3 1080p HQ (Tizen), 4 1440p (modern TV only)
     int fps_mode = 0;    // 0 Auto, 1 60 fps, 2 30 fps
     int locale = 0;      // index into kLocales
-    int hud = 0;         // 0 off, 1 compact, 2 detailed (in-stream performance overlay)
+    int hud = 0;         // 0 off, 1 compact, 2 detailed, 3 advanced (in-stream performance overlay)
     int layout = 0;      // index into kLayouts
     int deadzone = 0;    // index into kDeadzones (Off matches official raw axes)
     int rumble = 1;      // 0 off, 1 on (controller haptic/rumble output)
@@ -65,6 +65,7 @@ struct SettingsState {
     int prefer_ipv6 = 0;    // 0 off, 1 prefer IPv6 server candidates
     int local_coop = 0;     // 0 off: V2 aggregates all pads on slot 0; 1 on: legacy per-controller slots
     int library_sort = 0;   // 0 Default, 1 A-Z, 2 Recently added, 3 Favorites first, 4 Owned first
+    int stability = 0;      // 0 off, 1 on: overrides resolution, bitrate and audio buffer for weak links
     std::string region;     // preferred xCloud region name, empty = Auto
     std::string region_bypass = "off";  // stable code into kRegionBypassCodes
 
@@ -116,12 +117,25 @@ struct SettingsState {
         return modern_decoder;
     }
 
+    // Stability mode never rewrites the stored choices, so switching it off restores them.
+    static constexpr unsigned kStabilityKbps = 5000;
+    static constexpr int kStabilityAudioMs = 100;
+    unsigned effective_kbps() const {
+        const unsigned cap = kBitrates[bitrate < 0 || bitrate >= kBitrateCount ? 0 : bitrate];
+        if (stability && (cap == 0 || cap > kStabilityKbps)) return kStabilityKbps;
+        return cap;
+    }
+    int effective_audio_ms() const {
+        if (stability) return kStabilityAudioMs;
+        return kAudio[audio < 0 || audio >= kAudioCount ? 1 : audio];
+    }
     int effective_fps(bool modern) const {
         if (!modern) return 30;
         return fps_mode == 2 ? 30 : 60;
     }
-    int effective_resolution(bool modern) const {
-        if (resolution == 4) return modern ? 4 : 2;  // legacy webOS cannot request 1440p
+    int effective_resolution(bool modern, bool supports_1440p = true) const {
+        if (stability) return 1;  // 720p
+        if (resolution == 4) return modern && supports_1440p ? 4 : 2;  // not every TV can request 1440p
         return resolution < 0 || resolution >= kResolutionCount ? 0 : resolution;
     }
     bool effective_hd(bool console, bool modern) const {
@@ -133,11 +147,11 @@ struct SettingsState {
     }
     bool effective_hq(bool console, bool modern) const {
         if (console && !modern) return false;
-        return resolution == 3;
+        return !stability && resolution == 3;
     }
-    bool effective_1440p(bool modern) const { return resolution == 4 && modern; }
+    bool effective_1440p(bool modern) const { return !stability && resolution == 4 && modern; }
     const char *resolution_alias() const {
-        switch (resolution) {
+        switch (stability ? 1 : resolution) {
             case 4: return "1440";
             case 3: return "1080HQ";
             case 2: return "1080";
@@ -145,9 +159,10 @@ struct SettingsState {
             default: return "Auto";
         }
     }
-    int cycle_resolution(int dir, bool modern) const {
-        const int count = modern ? kResolutionCount : kResolutionCount - 1;
-        int cur = (!modern && resolution >= 4) ? 2 : resolution;
+    int cycle_resolution(int dir, bool modern, bool supports_1440p = true) const {
+        const bool allow_1440p = modern && supports_1440p;
+        const int count = allow_1440p ? kResolutionCount : kResolutionCount - 1;
+        int cur = (!allow_1440p && resolution >= 4) ? 2 : resolution;
         if (cur < 0 || cur >= count) cur = 0;
         return (cur + dir + count) % count;
     }

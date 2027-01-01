@@ -69,10 +69,11 @@ struct Settings : SettingsState {
         if (fps_mode == 2) return "30 fps";
         return std::string(i18n::tr("Auto")) + (modern ? " (60 fps)" : " (30 fps)");
     }
-    std::string resolution_label(bool modern) const {
+    std::string resolution_label(bool modern, bool supports_1440p = true) const {
+        if (stability) return "720p";
         if (resolution == 0) return std::string(i18n::tr("Auto")) + (modern ? " (1080p)" : " (720p)");
         if (resolution == 3) return i18n::tr("1080p HQ");
-        if (resolution == 4) return modern ? i18n::tr("1440p") : i18n::tr("1080p");
+        if (resolution == 4) return modern && supports_1440p ? i18n::tr("1440p") : i18n::tr("1080p");
         return kResolutions[std::clamp(resolution, 1, 2)];
     }
     std::string ui_animations_label(bool fluid_motion) const {
@@ -86,8 +87,9 @@ struct Settings : SettingsState {
                                           const std::string &current_region = "",
                                           const std::vector<std::string> &regions = {},
                                           const std::string &current_version = {},
-                                          bool supports_fluid_motion = true) const {
-        std::string b = kBitrates[bitrate] ? std::to_string(kBitrates[bitrate] / 1000) + " Mbit/s"
+                                          bool supports_fluid_motion = true,
+                                          bool supports_1440p = true) const {
+        std::string b = effective_kbps() ? std::to_string(effective_kbps() / 1000) + " Mbit/s"
                                            : std::string(i18n::tr("Auto"));
         std::string region_value = i18n::tr("Auto");
         if (!region.empty()) region_value = region;
@@ -97,19 +99,23 @@ struct Settings : SettingsState {
         for (int i = 0; i < kRegionBypassCount; i++)
             if (region_bypass == kRegionBypassCodes[i]) bypass_value = i18n::tr(kRegionBypassLabels[i]);
         std::vector<screens::SettingRow> out = {
-            {"Video quality", resolution_label(modern),
-             "Auto picks 1080p on modern TVs and 720p on legacy TVs. 1080p HQ requests the high-quality 1080p profile; 1440p uses the modern web profile on modern TVs. Some titles may deliver lower.", false, ui::Icon::Display, screens::kGroupAudioVideo, effective_resolution(modern), modern ? kResolutionCount : kResolutionCount - 1},
+            {"Stability mode", stability ? "On" : "Off",
+             "For weak connections: 720p, up to 5 Mbit/s and a 100 ms audio buffer. Applies on the next session.",
+             false, ui::Icon::Signal, screens::kGroupAudioVideo, -1, 0, true},
+            {"Video quality", resolution_label(modern, supports_1440p),
+             "Auto picks 1080p on modern TVs and 720p on legacy TVs. 1080p HQ requests the high-quality 1080p profile; 1440p uses the modern web profile on modern TVs. Some titles may deliver lower.", false, ui::Icon::Display, screens::kGroupAudioVideo, effective_resolution(modern, supports_1440p),
+             modern && supports_1440p ? kResolutionCount : kResolutionCount - 1},
             {"Frame rate", fps_label(modern),
              "Auto uses this TV's maximum decoder rate: 60 fps on modern TVs, 30 fps on legacy TVs.", false, ui::Icon::Gauge, screens::kGroupAudioVideo, fps_mode, 3},
             {"Maximum bitrate", b,
              "Auto uses the Xbox profile ceilings: up to 21 Mbit/s for 1080p60 (Wi-Fi starts at 12), 30 Mbit/s for 1440p (Wi-Fi starts at 15), and 15 Mbit/s Ethernet / 12 Mbit/s Wi-Fi on legacy 720p30. It gently lowers on sustained loss or delivery gaps and slowly recovers after three clean windows. Manual caps are a hard maximum: feedback may lower below them but never above, and low manual caps are never raised by the floor. Ethernet is recommended if Wi-Fi stutters.", false, ui::Icon::Signal, screens::kGroupAudioVideo, bitrate, kBitrateCount},
             {"Video codec", kCodecLabels[std::clamp(codec_profile, 0, 2)],
              "Auto and Higher quality negotiate H.264 High or Main on modern hardware with Baseline fallback. Compatibility forces Baseline.", false, ui::Icon::Display, screens::kGroupAudioVideo, codec_profile, 3},
-            {"Audio buffer", std::to_string(kAudio[audio]) + " ms",
+            {"Audio buffer", std::to_string(effective_audio_ms()) + " ms",
              "Raise it if you hear crackles; lower means less audio delay.", false, ui::Icon::Audio, screens::kGroupAudioVideo, audio, kAudioCount},
             {"Stream language", kLocales[std::clamp(locale, 0, kLocaleCount - 1)], "Language hint sent to the game stream.", false, ui::Icon::Globe, screens::kGroupStreaming, locale, kLocaleCount},
             {"Performance overlay", kHudModes[clamped_hud],
-             "Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region.",
+             "Shows live frame rate, ping, bitrate and packet loss during gameplay. Compact shows a single strip; Detailed adds decode latency, jitter, codec and region. Advanced adds resolution, input ping, delivery gaps and drop counters.",
              false, ui::Icon::Gauge, screens::kGroupStreaming, clamped_hud, kHudModeCount},
             {"Cloud region", region_value,
              regions.empty() ? "Auto uses the closest Xbox region. Available regions load after sign-in."

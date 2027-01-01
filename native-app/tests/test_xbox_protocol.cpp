@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "adapters/transport/webrtc/sdp_video_offer.hpp"
 #include "adapters/fake/fake_ports.hpp"
 #include "adapters/protocol/xbox/artwork_client.hpp"
 #include "adapters/protocol/xbox/social_client.hpp"
@@ -1989,8 +1990,25 @@ static void test_social_client_and_fake() {
     CHECK(!fake_social.fetch_friends().ok());
 }
 
+static void test_device_type_not_allowed() {
+    CHECK(xs::is_device_type_not_allowed(R"({"code":"DeviceTypeNotAllowed"})"));
+    CHECK(!xs::is_device_type_not_allowed(R"({"code":"SessionNotFound"})"));
+    CHECK(!xs::is_device_type_not_allowed(""));
+}
+
+static void test_sdp_imageattr() {
+    const std::string sdp = "m=audio 9 RTP 111\r\nm=video 9 RTP 105 106\r\na=rtpmap:105 H264/90000\r\n"
+                            "a=fmtp:105 profile-level-id=64002a\r\na=rtpmap:106 rtx/90000\r\n";
+    const std::string out = xs::patch_sdp_video_imageattr(sdp, 1920, 1080);
+    CHECK(out.find("a=imageattr:105 recv [x=[16:1920],y=[16:1080]]\r\n") != std::string::npos);
+    CHECK(out.find("a=imageattr:106") == std::string::npos);
+    CHECK(xs::patch_sdp_video_imageattr(out, 1920, 1080) == out);
+}
+
 int main() {
     test_parse_titles();
+    test_device_type_not_allowed();
+    test_sdp_imageattr();
     test_badges_filter_search();
     test_cloud_semantics_and_duplicate_rows();
     test_user_program_cloud_access();

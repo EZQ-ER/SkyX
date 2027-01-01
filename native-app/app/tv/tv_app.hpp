@@ -421,6 +421,7 @@ private:
     ports::WindowPort &window_;
     ports::HttpPort &http_;
     ports::MediaSinkPort &sink_;
+    const bool supports_1440p_;  // probed once; the platform query may take a lock
     ports::UpdatePort &update_port_;
     ports::SocialPort *social_ = nullptr;
     ui::Ui &ui_;

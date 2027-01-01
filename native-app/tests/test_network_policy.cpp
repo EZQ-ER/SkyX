@@ -38,7 +38,7 @@ static int g_fail = 0, g_checks = 0;
 
 static const char *identity(const char *s) { return s; }
 static const char *fake_tr(const char *s) {
-    if (std::string(s) == "Ping (data channel)") return "PINGFR";
+    if (std::string(s) == "Ping") return "PINGFR";
     return s;
 }
 
@@ -738,7 +738,7 @@ static void test_hud_format() {
     auto_hud.stats.cap_reason = CapReason::Auto;
     const std::vector<std::string> auto_lines = format_hud_lines(auto_hud, identity);
     CHECK(auto_lines[1].find("(Auto)") != std::string::npos);
-    CHECK(lines[2].find("Ping (data channel) 24 ms") != std::string::npos);
+    CHECK(lines[2].find("Ping 24 ms") != std::string::npos);
     CHECK(lines[2].find("max 235 / p95 42 ms") != std::string::npos);
     CHECK(lines[2].find("Jitter 3 ms") != std::string::npos);
     CHECK(lines[2].find("RX buffer 1024 KiB") != std::string::npos);
@@ -763,7 +763,7 @@ static void test_hud_format() {
     CHECK_EQ(el.size(), 7u);
     CHECK(el[0].find("--") != std::string::npos);
     CHECK(el[1].find("Cap --") != std::string::npos);
-    CHECK(el[2].find("Ping (data channel) --") != std::string::npos);
+    CHECK(el[2].find("Ping --") != std::string::npos);
     CHECK(el[2].find("Gap --") != std::string::npos);
     CHECK(el[2].find("Jitter --") != std::string::npos);
     CHECK(el[3].find("Loss --") != std::string::npos);

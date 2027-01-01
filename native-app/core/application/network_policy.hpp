@@ -38,6 +38,13 @@ inline unsigned recovery_nack_retry_ms(int rtt_ms) {
 
 // Retries are bounded closer to WebRTC (official allows up to 100); the max_wait window still
 // bounds recovery latency and the default cap stays at 10 NACKs.
+// At most one RTT poll per second; retry every 250 ms until the first valid sample.
+inline bool should_sample_rtt(int64_t now_ms, int64_t last_sample_ms, bool has_sampled,
+                              bool has_valid_rtt) {
+    if (!has_sampled || now_ms < last_sample_ms) return true;
+    return now_ms - last_sample_ms >= (has_valid_rtt ? 1000 : 250);
+}
+
 inline RecoveryTiming recovery_timing(int rtt_ms, int observed_gap_ms, int max_nacks = 10) {
     RecoveryTiming t;
     t.max_wait_ms = recovery_max_wait_ms(rtt_ms, observed_gap_ms);

@@ -9,6 +9,27 @@ adopts [Semantic Versioning](https://semver.org/) from the first public release
 ## [Unreleased]
 
 ### Added
+
+- `Advanced` performance overlay mode: delivered and requested resolution, bitrate cap, keyframe
+  age, input ping, delivery gaps, link type and loss, recovery and drop counters.
+
+### Fixed
+
+- Performance overlay could show 1080p on a 1440p stream: `ServerMetadata` no longer overrides the
+  resolution read from the video's H.264 SPS.
+
+### Fixed (ported from OpenXCloud 1.7.0-1.12.0)
+
+- HUD `PING` now shows the ICE STUN network round trip instead of input acknowledgement time or SCTP
+  SRTT (SCTP is used only until the first STUN sample). RTT is polled at most once per second.
+- libdatachannel/libjuice: CS0 DSCP marking, 2 MiB UDP buffers, Android `getifaddrs` discovery.
+- Tizen Emscripten fixes for the random engine, libjuice polling/TCP sockets and usrsctp MTU.
+- Android: low-latency Wi-Fi lock while streaming.
+- Tizen 5.5 1080p enforcement: `imageattr` and Level 4.2 bounds in the Cloud offer, explicit resolution
+  requests, 1440p hidden on TVs that cannot decode it, and a 720p hint if oversized video still arrives.
+- Cloud `DeviceTypeNotAllowed` fails at once with a clear message instead of retrying at 1080p.
+
+### Added
 - `Owned first` library sort option.
 - 25 and 30 Mbit/s bitrate cap options.
 - Android: low-latency AAudio output on API 27+, with SDL fallback.

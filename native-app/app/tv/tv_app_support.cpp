@@ -52,6 +52,7 @@ const char *library_sort_name(LibrarySort sort) {
 
 // Stable semantic slug for a Settings row (used by automation IDs).
 std::string setting_slug(const std::string &label) {
+    if (label == "Stability mode") return "stability_mode";
     if (label == "Video quality") return "video_quality";
     if (label == "Frame rate") return "frame_rate";
     if (label == "Maximum bitrate") return "maximum_bitrate";

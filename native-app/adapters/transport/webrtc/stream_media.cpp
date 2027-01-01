@@ -246,7 +246,7 @@ void Stream::process_video_frame(const VideoJob &job) {
         drain_sink_keyframe_request(false);
         if (!accepted) return;
         if (frame_info.width != 0 && frame_info.height != 0)
-            record_delivered_resolution(frame_info.width, frame_info.height, "H264 SPS");
+            record_delivered_resolution(frame_info.width, frame_info.height, true);
         bool first = false;
         video_bytes_.fetch_add(job.payload.size(), std::memory_order_relaxed);
         {

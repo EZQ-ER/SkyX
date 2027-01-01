@@ -546,7 +546,7 @@ static void test_settings_backward_compat() {
     storage::load_settings_text(R"({"text_scale":"extra_large"})", acc_loaded);
     CHECK_EQ(acc_loaded.text_scale, 2);
 
-    // Performance overlay (hud) 3-mode round-trip + legacy bool/int/string compatibility.
+    // Performance overlay (hud) 4-mode round-trip + legacy bool/int/string compatibility.
     for (int mode = 0; mode < SettingsState::kHudModeCount; mode++) {
         SettingsState s;
         s.hud = mode;
@@ -564,9 +564,11 @@ static void test_settings_backward_compat() {
         storage::load_settings_text(R"({"hud": 2})", back);
         CHECK_EQ(back.hud, 2);
         storage::load_settings_text(R"({"hud": 99})", back);
-        CHECK_EQ(back.hud, 2);
+        CHECK_EQ(back.hud, 3);
         storage::load_settings_text(R"({"hud": 5000000000})", back);
-        CHECK_EQ(back.hud, 2);
+        CHECK_EQ(back.hud, 3);
+        storage::load_settings_text(R"({"hud": "advanced"})", back);
+        CHECK_EQ(back.hud, 3);
         storage::load_settings_text(R"({"hud": -5000000000})", back);
         CHECK_EQ(back.hud, 0);
         storage::load_settings_text(R"({"hud": "detailed"})", back);

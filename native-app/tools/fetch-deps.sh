@@ -30,7 +30,8 @@ if [[ ! -d stb ]]; then
     git -C stb checkout -q 21866938dc8288aec83f31bb02e655a0d3847cd7
 fi
 # HarfBuzz shapes Devanagari (Hindi); built from its single-file amalgamation.
-if [[ ! -d harfbuzz ]]; then
+if [[ ! -f harfbuzz/src/harfbuzz.cc ]]; then
+    rm -rf harfbuzz  # an interrupted clone would otherwise block the retry
     git clone -q --depth 1 --branch 11.2.1 https://github.com/harfbuzz/harfbuzz.git
 fi
 if [[ ! -d qrcodegen ]]; then

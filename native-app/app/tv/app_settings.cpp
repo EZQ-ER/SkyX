@@ -6,7 +6,7 @@ void App::refresh_settings_rows() {
     const ports::PlatformCapabilities caps = platform_.capabilities();
     settings_rows_ = settings_.rows(caps.modern_decoder, caps.in_app_bluetooth_pairing,
                                     auth_.selected_cloud_region(), auth_.cloud_regions(), current_version_,
-                                    caps.supports_fluid_motion);
+                                    caps.supports_fluid_motion, supports_1440p_);
     sync_settings_selection_locked();
 }
 
@@ -30,8 +30,11 @@ void App::apply_language() {
 void App::cycle_setting(int dir) {
     if (settings_focus_ < 0 || settings_focus_ >= static_cast<int>(settings_rows_.size())) return;
     const std::string &label = settings_rows_[settings_focus_].label;
-    if (label == "Video quality")
-        settings_.resolution = settings_.cycle_resolution(dir, platform_.capabilities().modern_decoder);
+    // Changing a value that Stability mode overrides turns the mode off.
+    if (label == "Video quality" || label == "Maximum bitrate" || label == "Audio buffer") settings_.stability = 0;
+    if (label == "Stability mode") settings_.stability ^= 1;
+    else if (label == "Video quality")
+        settings_.resolution = settings_.cycle_resolution(dir, platform_.capabilities().modern_decoder, supports_1440p_);
     else if (label == "Frame rate") settings_.fps_mode = (settings_.fps_mode + dir + 3) % 3;
     else if (label == "Maximum bitrate")
         settings_.bitrate =

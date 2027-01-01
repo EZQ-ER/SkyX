@@ -23,6 +23,27 @@ ldc_flags=(-DBUILD_SHARED_LIBS=OFF -DNO_WEBSOCKET=ON -DNO_EXAMPLES=ON -DNO_TESTS
 
 only=${1:-all}
 
+# Source patches to the fetched dependencies. Every patched tree is reset first, so re-running is safe.
+apply_dep_patches() {
+    local dir=$1 p
+    shift
+    git -C "$dir" checkout -q -- .
+    for p in "$@"; do
+        git -C "$dir" apply --unidiff-zero "$p" || { echo "Patch $p does not apply to $dir" >&2; exit 1; }
+    done
+}
+ldc_patches=("$repo/patches/libdatachannel-openxcloud-transport.patch")
+juice_patches=("$repo/patches/libjuice-openxcloud-stun-rtt-buffers.patch")
+if [[ $only == tizen ]]; then
+    ldc_patches+=("$repo/tizen/patches/libdatachannel-emscripten-1.39.4.7.patch")
+    juice_patches+=("$repo/tizen/patches/libjuice-emscripten-1.39.4.7.patch")
+    apply_dep_patches libdatachannel/deps/usrsctp "$repo/tizen/patches/usrsctp-emscripten-1.39.4.7.patch"
+else
+    git -C libdatachannel/deps/usrsctp checkout -q -- .
+fi
+apply_dep_patches libdatachannel "${ldc_patches[@]}"
+apply_dep_patches libdatachannel/deps/libjuice "${juice_patches[@]}"
+
 if [[ $only != webos && $only != tizen && $only != android ]]; then
 echo "== libdatachannel (host)"
 cmake -S libdatachannel -B libdatachannel/build-host -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -66,16 +87,6 @@ if [[ -z $ssl_bc || -z $crypto_bc ]]; then
     exit 1
 fi
 port_root=$(dirname "$ssl_bc")
-
-patch="$repo/tizen/patches/libdatachannel-emscripten-1.39.4.7.patch"
-if git -C libdatachannel apply --reverse --check "$patch" >/dev/null 2>&1; then
-    :
-elif git -C libdatachannel apply --check "$patch" >/dev/null 2>&1; then
-    git -C libdatachannel apply "$patch"
-else
-    echo "Tizen libdatachannel compatibility patch does not apply cleanly" >&2
-    exit 1
-fi
 
 echo "== libdatachannel (tizen wasm)"
 emcmake cmake -S libdatachannel -B libdatachannel/build-tizen -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -218,7 +229,9 @@ for abi in "${android_abis[@]}"; do
         cmake --install "$tp/sdl2/build-android-$abi" >/dev/null
     fi
 
-    if [[ ! -f "$prefix/lib/libdatachannel.a" ]]; then
+    patch_sha=$(cat "${ldc_patches[@]}" "${juice_patches[@]}" | sha256sum | cut -d' ' -f1)
+    if [[ ! -f "$prefix/lib/libdatachannel.a" ||
+          "$(cat "$prefix/.xc-patches-sha" 2>/dev/null || true)" != "$patch_sha" ]]; then
         echo "== libdatachannel (android/$abi)"
         rm -rf "$tp/libdatachannel/build-android-$abi"
         cmake -S "$tp/libdatachannel" -B "$tp/libdatachannel/build-android-$abi" "${android_cmake_common[@]}" \
@@ -236,6 +249,7 @@ for abi in "${android_abis[@]}"; do
             -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH >/dev/null
         cmake --build "$tp/libdatachannel/build-android-$abi" -j"$jobs" >/dev/null
         cmake --install "$tp/libdatachannel/build-android-$abi" >/dev/null
+        echo "$patch_sha" > "$prefix/.xc-patches-sha"
     fi
 
     if [[ ! -f "$prefix/lib/libopus.a" ]]; then
@@ -251,5 +265,11 @@ for abi in "${android_abis[@]}"; do
     fi
 done
 fi
+
+for d in install-host install-webos install-tizen; do
+    if [[ $only == "${d#install-}" || ($only == all && $d != install-tizen) ]]; then
+        cat "${ldc_patches[@]}" "${juice_patches[@]}" | sha256sum | cut -d' ' -f1 > "$tp/$d/.xc-patches-sha"
+    fi
+done
 
 echo "Done."

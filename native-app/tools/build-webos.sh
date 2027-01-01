@@ -118,7 +118,9 @@ fi
 
 deps_flags="-O2 -DNDEBUG"
 if [[ ! -f $tp/install-webos/lib/libdatachannel.a || ! -f $tp/install-webos/lib/libopus.a ||
-      "$(cat "$tp/install-webos/.xc-deps-flags" 2>/dev/null || true)" != "$deps_flags" ]]; then
+      "$(cat "$tp/install-webos/.xc-deps-flags" 2>/dev/null || true)" != "$deps_flags" ||
+      "$(cat "$tp/install-webos/.xc-patches-sha" 2>/dev/null || true)" != \
+      "$(cat patches/libdatachannel-openxcloud-transport.patch patches/libjuice-openxcloud-stun-rtt-buffers.patch | sha256sum | cut -d' ' -f1)" ]]; then
     echo "== Building third-party dependencies for webOS"
     WEBOS_TOOLCHAIN="$tc" tools/build-deps.sh webos
 fi

@@ -12,6 +12,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -368,6 +369,61 @@ public class SkyXActivity extends SDLActivity {
         if (!BuildConfig.DEBUG) return false;
         SkyXActivity act = sInstance;
         return act != null && act.mDebugDiagnosticsRequested;
+    }
+
+    private WifiManager.WifiLock mWifiLock;
+    private boolean mStreamingWifiLockWanted;
+    private boolean mInForeground;
+
+    // Keeps the Wi-Fi radio out of power save while streaming, which otherwise causes latency spikes.
+    public static void setStreamingWifiLock(final boolean active) {
+        final SkyXActivity act = sInstance;
+        if (act == null) return;
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                act.mStreamingWifiLockWanted = active;
+                act.updateStreamingWifiLock();
+            }
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private void updateStreamingWifiLock() {
+        try {
+            boolean wanted = mStreamingWifiLockWanted && mInForeground;
+            if (wanted && mWifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm == null) return;
+                int mode = Build.VERSION.SDK_INT >= 29
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                mWifiLock = wm.createWifiLock(mode, "SkyX:Streaming");
+                mWifiLock.setReferenceCounted(false);
+            }
+            if (mWifiLock == null) return;
+            if (wanted && !mWifiLock.isHeld()) {
+                mWifiLock.acquire();
+            } else if (!wanted && mWifiLock.isHeld()) {
+                mWifiLock.release();
+            }
+        } catch (RuntimeException e) {
+            Log.w("SkyX", "Streaming WifiLock: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        mInForeground = true;
+        updateStreamingWifiLock();
+    }
+
+    @Override
+    protected void onPause() {
+        mInForeground = false;
+        updateStreamingWifiLock();
+        super.onPause();
     }
 
     public static void setVideoRect(final int logicalX, final int logicalY,

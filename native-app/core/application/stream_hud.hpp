@@ -1,4 +1,4 @@
-// Pure in-stream live performance HUD telemetry model and formatter (Off / Compact / Detailed).
+// Pure in-stream live performance HUD telemetry model and formatter (Off / Compact / Detailed / Advanced).
 // Zero SDL, OS, clock or I/O dependencies; host-testable and safe against secret/host leaks.
 #pragma once
 
@@ -23,9 +23,10 @@ struct HudMetric {
 };
 
 struct StreamHudView {
-    int mode = 0;  // 0 = Off, 1 = Compact, 2 = Detailed
+    int mode = 0;  // 0 = Off, 1 = Compact, 2 = Detailed, 3 = Advanced
     std::vector<HudMetric> primary;
     std::vector<HudMetric> secondary;
+    std::vector<std::vector<HudMetric>> advanced;  // extra rows, Advanced mode only
 
     bool visible() const { return mode > 0 && !primary.empty(); }
 };
@@ -91,13 +92,60 @@ inline std::string format_kbps_as_mbps(double kbps, bool allow_zero = false) {
     return fixed1(tenths) + " Mbps";
 }
 
+inline std::string size_text(uint32_t width, uint32_t height) {
+    if (width == 0 || height == 0) return "--";
+    return std::to_string(width) + "x" + std::to_string(height);
+}
+
+// Video, network and pipeline rows. Counters marked "total" are cumulative for the session;
+// the rest describe the latest measurement window.
+inline std::vector<std::vector<HudMetric>> advanced_rows(const StreamStats &s) {
+    const auto neutral = [](const char *label, std::string value) {
+        return HudMetric{label, std::move(value), HudSeverity::Neutral};
+    };
+    // Any non-zero count is worth a warning colour.
+    const auto count = [](const char *label, uint64_t n) {
+        return HudMetric{label, std::to_string(n), n == 0 ? HudSeverity::Healthy : HudSeverity::Warning};
+    };
+    const WindowMetrics &w = s.window;
+    const bool has_window = w.arrival_packets > 0;
+    const auto ms = [](uint64_t v) { return std::to_string(v) + " ms"; };
+
+    std::string cap = "--";
+    if (s.effective_cap_kbps > 0)
+        cap = format_kbps_as_mbps(s.effective_cap_kbps) + (s.cap_reason == CapReason::User ? " User" : " Auto");
+    std::string key_age = "--";
+    if (s.keyframe_age_valid) key_age = fixed1((s.keyframe_age_ms + 50) / 100) + " s";
+
+    const char *link = s.link_hint == LinkHint::Ethernet ? "Ethernet"
+                       : s.link_hint == LinkHint::Wifi   ? "Wi-Fi"
+                                                         : "--";
+    std::string audio_feed = "--";
+    if (s.audio_feed.avg_us >= 0)
+        audio_feed = fixed1(static_cast<uint32_t>(std::min<int64_t>((s.audio_feed.avg_us + 50) / 100, 99999))) + " ms";
+
+    return {
+        {neutral("VIDEO", s.delivered_resolution_valid ? size_text(s.delivered_width, s.delivered_height) : "--"),
+         neutral("REQUESTED", size_text(s.requested_width, s.requested_height)), neutral("CAP", cap),
+         neutral("KEYFRAME AGE", key_age), neutral("FRAME QUEUE", std::to_string(s.frame_queue))},
+        {neutral("INPUT PING", s.input_rtt_ms_valid() ? ms(s.input_rtt_ms()) : "--"),
+         neutral("GAP P95", has_window ? ms(w.p95_gap_ms) : "--"),
+         neutral("GAP MAX", has_window ? ms(w.max_gap_ms) : "--"), neutral("LINK", link),
+         neutral("RX BUFFER", s.receive_buffer_kib ? std::to_string(s.receive_buffer_kib) + " KiB" : "--")},
+        {count("LOST", w.lost), neutral("RECOVERED", std::to_string(w.recovered)), count("NACK", w.nacks),
+         count("PLI", w.plis), neutral("AUDIO FEED", audio_feed),
+         count("DROPS total", s.resync_dropped_frames + s.video_queue_overflows + s.video_queue_oversize),
+         count("AUDIO DROPS total", s.audio_queue_drops)},
+    };
+}
+
 }  // namespace hud_detail
 
 inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_s, double recent_fps, int mode,
                                        double recent_bitrate_kbps = -1.0) {
     StreamHudView view;
     if (mode <= 0) return view;
-    view.mode = mode >= 2 ? 2 : 1;
+    view.mode = std::min(mode, 3);
 
     // 1. Resolution + live FPS (e.g. "1080p 60 fps"); genuine 0.0 rolling sample stays 0 fps.
     const uint32_t height = (stats.delivered_resolution_valid && stats.delivered_height > 0)
@@ -122,14 +170,13 @@ inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_
                                                                       : HudSeverity::Critical));
     view.primary.push_back({"", std::move(res_fps), fps_sev});
 
-    // 2. PING: input acknowledgement time when known. SCTP SRTT is only the fallback, since it
-    // can include the far end's delayed acknowledgement and then reads far too high.
-    if (stats.input_rtt_ms_valid() || stats.rtt_valid) {
-        const uint32_t ping = stats.input_rtt_ms_valid() ? stats.input_rtt_ms() : stats.rtt_ms;
-        const HudSeverity sev = ping <= 60 ? HudSeverity::Healthy
-                                           : (ping <= 120 ? HudSeverity::Warning : HudSeverity::Critical);
-        // Different measurements get different labels: PING is input to server ack, NET is SCTP SRTT.
-        view.primary.push_back({stats.input_rtt_ms_valid() ? "PING" : "NET", std::to_string(ping) + " ms", sev});
+    // 2. PING: network round trip (ICE STUN, data-channel SRTT until the first STUN sample).
+    // Input acknowledgement time includes server processing and is shown only in the Guide detail.
+    if (stats.rtt_valid) {
+        const HudSeverity sev = stats.rtt_ms <= 60 ? HudSeverity::Healthy
+                                                   : (stats.rtt_ms <= 120 ? HudSeverity::Warning
+                                                                          : HudSeverity::Critical);
+        view.primary.push_back({"PING", std::to_string(stats.rtt_ms) + " ms", sev});
     } else {
         view.primary.push_back({"PING", "--", HudSeverity::Neutral});
     }
@@ -196,6 +243,8 @@ inline StreamHudView format_stream_hud(const StreamStats &stats, double elapsed_
     if (region.empty() && backend.empty()) {
         view.secondary.push_back({"REGION", "--", HudSeverity::Neutral});
     }
+
+    if (view.mode >= 3) view.advanced = hud_detail::advanced_rows(stats);
 
     return view;
 }
